@@ -17,6 +17,8 @@ export interface UseSessionPrint {
   /** Session currently printing (null when idle). */
   busyId: string | null;
   isPrinting: boolean;
+  /** Synchronous twin of `isPrinting` (true from the moment a print is accepted). */
+  isPrintingNow: () => boolean;
   /** Configured direct printer, or null when prints are only saved as images. */
   directPrinter: string | null;
 }
@@ -76,8 +78,10 @@ export function useSessionPrint(): UseSessionPrint {
     [notify]
   );
 
+  const isPrintingNow = useCallback(() => inFlightRef.current, []);
+
   // Same rule as resolvePrintPlan: a virtual/thermal printer never counts as direct.
   const saved = settings?.method === 'windows' ? settings.printerName : null;
   const directPrinter = saved && classifyPrinter(saved) === 'photo' ? saved : null;
-  return { print, busyId, isPrinting: busyId !== null, directPrinter };
+  return { print, busyId, isPrinting: busyId !== null, isPrintingNow, directPrinter };
 }

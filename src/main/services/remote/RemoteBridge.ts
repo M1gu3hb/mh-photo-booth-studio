@@ -177,7 +177,7 @@ export class RemoteBridge {
     const started = photoSessionStarted(this.photo, next);
     this.photo = next;
     let guestChanged = this.guests.forgetIfEventChanged(next.eventName);
-    if (started) guestChanged = this.guests.clear() || guestChanged;
+    if (started) guestChanged = this.guests.sessionStarted('photo') || guestChanged;
     // Only a finished session names the guest: a late QR that arrives during
     // the next guest's countdown is never taken (R11).
     if (next.phase === 'review') guestChanged = this.guests.offer('photo', projected.guest, next.eventName) || guestChanged;
@@ -194,7 +194,7 @@ export class RemoteBridge {
     const started = videoRecordingStarted(this.video, next);
     this.video = next;
     let guestChanged = this.guests.forgetIfEventChanged(next.eventName);
-    if (started) guestChanged = this.guests.clear() || guestChanged;
+    if (started) guestChanged = this.guests.sessionStarted('video') || guestChanged;
     if (!next.recording) guestChanged = this.guests.offer('video', projected.guest, next.eventName) || guestChanged;
     if (guestChanged) this.publishGuest();
     this.publishState();

@@ -20,6 +20,15 @@ import { listVideoInputs } from '@renderer/lib/camera/types';
 import { isSwapped, nextRotation, normalizeRotation, normalizeZoom } from '@renderer/lib/camera/rotation';
 import { CameraDeviceInfo, CameraProblem, CameraSignalOverlay } from '@renderer/components/camera/CameraHealth';
 import { MUTE_GRACE_MS } from '@renderer/lib/camera/health';
+import { sendRemoteNotice, useRemoteCommands, useRemoteVideoState } from '@renderer/hooks/useRemoteCommands';
+import {
+  buildRemoteVideoState,
+  noticeText,
+  type RemoteCommandHandler,
+  type RemoteVideoGuest
+} from '@renderer/lib/remote/remoteCommands';
+import { decideVideoCommand } from '@shared/remote/decide';
+import { REMOTE_REASONS } from '@shared/constants/remote';
 import type { VideoRecord, WebUploadRecord } from '@shared/types/entities';
 import './videos.css';
 
@@ -86,6 +95,8 @@ export function VideosScreen({
   const [recording, setRecording] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const [saving, setSaving] = useState(false);
+  // The stopped clip has not reached its onstop/save yet: Grabar waits for it.
+  const [finishing, setFinishing] = useState(false);
   const [videos, setVideos] = useState<VideoRecord[]>([]);
   const [uploads, setUploads] = useState<WebUploadRecord[]>([]);
   const [qrModal, setQrModal] = useState<QrModal | null>(null);
@@ -93,9 +104,17 @@ export function VideosScreen({
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
-  const chunksRef = useRef<Blob[]>([]);
   const rafRef = useRef(0);
   const startedAtRef = useRef(0);
+  // Synchronous twins of `recording` / "the last clip is still being finalized"
+  // (REM-12): two Grabar (phone + button) before React re-renders never open two recorders.
+  const recordingRef = useRef(false);
+  const finishingRef = useRef(false);
+  // Phone remote: the clip recorded at this station and its folio + QR (the
+  // phone's "último invitado"); a QR opened from the list is never sent.
+  const lastRecordedIdRef = useRef<string | null>(null);
+  const clipSeqRef = useRef(0);
+  const [remoteGuest, setRemoteGuest] = useState<RemoteVideoGuest | null>(null);
   const overlayItemsRef = useRef<VideoOverlayItem[]>([]);
   const [overlayItems, setOverlayItems] = useState<VideoOverlayItem[]>([]);
   const [videoAspect, setVideoAspect] = useState(16 / 9);
@@ -156,6 +175,12 @@ export function VideosScreen({
     void refresh();
   }, [refresh]);
 
+  // Another event: the previous event's guest is never offered on the phone.
+  useEffect(() => {
+    lastRecordedIdRef.current = null;
+    setRemoteGuest(null);
+  }, [eventId]);
+
   // Load the event's overlay template (items + preloaded images).
   useEffect(() => {
     const templateId = activeEvent?.videoTemplateId;
@@ -201,6 +226,25 @@ export function VideosScreen({
     };
   }, [videosEnabled, cameraLive]);
 
+  /** Stops the active clip (it is saved by its onstop) and clears the sync guards. */
+  const stopRecorder = useCallback((): void => {
+    const recorder = recorderRef.current;
+    recorderRef.current = null;
+    recordingRef.current = false;
+    setRecording(false);
+    if (!recorder || recorder.state === 'inactive') return;
+    finishingRef.current = true;
+    setFinishing(true);
+    try {
+      recorder.stop();
+    } catch {
+      // No onstop will come: end this clip's draw loop and free Grabar here.
+      cancelAnimationFrame(rafRef.current);
+      finishingRef.current = false;
+      setFinishing(false);
+    }
+  }, []);
+
   // The camera dropped mid-recording: stop and keep what was recorded. A short
   // hiccup ('reconnecting', e.g. a Wi-Fi blip) gets a few seconds to come back
   // before the guest's clip is cut; a lost camera stops it at once.
@@ -208,17 +252,16 @@ export function VideosScreen({
     if (!recording || cameraLive) return;
     const waitMs = cameraStatus === 'reconnecting' ? RECORDING_LOSS_GRACE_MS : 0;
     const timer = setTimeout(() => {
-      recorderRef.current?.stop();
-      recorderRef.current = null;
-      setRecording(false);
+      stopRecorder();
       notify({
         tone: 'warning',
         title: 'Se perdió la cámara',
         message: 'La grabación se detuvo; se guarda lo grabado hasta ese momento.'
       });
+      sendRemoteNotice('warning', 'Se perdió la cámara de video. Se guarda lo grabado.');
     }, waitMs);
     return () => clearTimeout(timer);
-  }, [recording, cameraLive, cameraStatus, notify]);
+  }, [recording, cameraLive, cameraStatus, notify, stopRecorder]);
 
   // Elapsed timer while recording.
   useEffect(() => {
@@ -258,15 +301,16 @@ export function VideosScreen({
     localStorage.setItem('pb.zoom.video', String(z));
   }, []);
 
-  // Safety net: if the screen unmounts mid-recording (e.g. navigating away),
-  // stop the recorder + the rAF draw loop so nothing keeps running in the
-  // background. The partial clip is discarded (onstop nulled → no save/setState).
+  // Safety net: if the screen unmounts mid-recording (another screen, Modo
+  // doble closed), stop the draw loop and the recorder so nothing keeps running
+  // in the background. The guest's clip is still SAVED by its onstop
+  // (persistRecording works after unmount, with the clip's own event) and the
+  // phone hears "Video guardado" — the person who pressed Grabar may not be at the PC.
   useEffect(() => {
     return () => {
       cancelAnimationFrame(rafRef.current);
       const rec = recorderRef.current;
       if (rec && rec.state !== 'inactive') {
-        rec.onstop = null;
         try {
           rec.stop();
         } catch {
@@ -299,9 +343,10 @@ export function VideosScreen({
     ctx.globalAlpha = 1;
   }
 
-  function startRecording(): void {
+  /** Starts a clip; false when it could not (no live camera, recording, last clip still finishing). */
+  function startRecording(): boolean {
     const source = videoRef.current;
-    if (!source || !camera.isLiveNow() || recording) return;
+    if (!source || !camera.isLiveNow() || recording || recordingRef.current || finishingRef.current) return false;
 
     // The recording canvas matches the CAMERA's real format (detected from the
     // stream) — no letterbox, so the overlay always lands inside the video.
@@ -318,8 +363,10 @@ export function VideosScreen({
     canvas.width = Math.max(2, Math.round((outW * scale) / 2) * 2);
     canvas.height = Math.max(2, Math.round((outH * scale) / 2) * 2);
     const ctx = canvas.getContext('2d');
-    if (!ctx) return;
+    if (!ctx) return false;
 
+    // This clip's own frame handle: another clip's onstop can never cancel it.
+    let frameId = 0;
     const draw = () => {
       ctx.save();
       ctx.translate(canvas.width / 2, canvas.height / 2);
@@ -331,7 +378,8 @@ export function VideosScreen({
       ctx.drawImage(source, -dw / 2, -dh / 2, dw, dh);
       ctx.restore();
       drawOverlay(ctx, canvas.width, canvas.height);
-      rafRef.current = requestAnimationFrame(draw);
+      frameId = requestAnimationFrame(draw);
+      rafRef.current = frameId; // for the unmount safety net
     };
     draw();
 
@@ -340,41 +388,56 @@ export function VideosScreen({
       ? 'video/webm;codecs=vp9'
       : 'video/webm';
     const recorder = new MediaRecorder(canvasStream, { mimeType: mime, videoBitsPerSecond: 6_000_000 });
-    chunksRef.current = [];
+    // Each clip owns its chunks and start time: a new clip that starts before
+    // the previous one finished saving never mixes into it.
+    const chunks: Blob[] = [];
+    const startedAt = Date.now();
+    clipSeqRef.current += 1;
+    const clip = clipSeqRef.current;
     recorder.ondataavailable = (e) => {
-      if (e.data.size > 0) chunksRef.current.push(e.data);
+      if (e.data.size > 0) chunks.push(e.data);
     };
     recorder.onstop = () => {
-      cancelAnimationFrame(rafRef.current);
-      void persistRecording();
+      cancelAnimationFrame(frameId);
+      void persistRecording(chunks, startedAt, clip).finally(() => {
+        finishingRef.current = false;
+        setFinishing(false);
+      });
     };
     recorder.start(1000);
     recorderRef.current = recorder;
-    startedAtRef.current = Date.now();
+    recordingRef.current = true;
+    startedAtRef.current = startedAt;
     setElapsed(0);
     setRecording(true);
+    // A new guest: the phone stops offering the previous clip's QR.
+    lastRecordedIdRef.current = null;
+    setRemoteGuest(null);
+    return true;
   }
 
   function stopRecording(): void {
-    recorderRef.current?.stop();
-    recorderRef.current = null;
-    setRecording(false);
+    stopRecorder();
   }
 
-  async function persistRecording(): Promise<void> {
+  async function persistRecording(chunks: Blob[], startedAt: number, clip: number): Promise<void> {
     if (!eventId) return;
     setSaving(true);
     try {
-      const blob = new Blob(chunksRef.current, { type: 'video/webm' });
-      chunksRef.current = [];
+      const blob = new Blob(chunks, { type: 'video/webm' });
       const bytes = await blob.arrayBuffer();
-      const durationMs = Date.now() - startedAtRef.current;
+      const durationMs = Date.now() - startedAt;
       const saved = await window.photoBooth.videos.saveRecorded(eventId, bytes, 'webm', durationMs);
       if (!saved.ok) {
         notify({ tone: 'danger', title: 'No se pudo guardar el video', message: saved.error.userMessage });
+        sendRemoteNotice('danger', noticeText('No se pudo guardar el video', saved.error.userMessage));
         return;
       }
-      notify({ tone: 'success', title: 'Video guardado', message: `${Math.round(durationMs / 1000)} s` });
+      const seconds = `${Math.round(durationMs / 1000)} s`;
+      notify({ tone: 'success', title: 'Video guardado', message: seconds });
+      sendRemoteNotice('success', noticeText('Video guardado', seconds));
+      // Still the latest clip of this station: its folio/QR may go to the phone.
+      if (clip === clipSeqRef.current) lastRecordedIdRef.current = saved.data.id;
       await refresh();
       if (uploadEnabled) await publishVideo(saved.data.id);
     } finally {
@@ -398,10 +461,17 @@ export function VideosScreen({
     setPublishingId(videoId);
     try {
       const res = await window.photoBooth.web.publishVideo(videoId);
+      // Only the clip just recorded here is this guest's (never one opened from the list).
+      const isGuestClip = videoId === lastRecordedIdRef.current;
       if (res.ok) {
         setQrModal({ folio: res.data.folio, pageUrl: res.data.pageUrl, qrDataUrl: res.data.qrDataUrl });
+        if (isGuestClip) {
+          setRemoteGuest({ folio: res.data.folio, qrDataUrl: res.data.qrDataUrl });
+          sendRemoteNotice('success', `Video publicado · Folio ${res.data.folio}`);
+        }
       } else {
         notify({ tone: 'warning', title: 'Subida pendiente', message: res.error.userMessage });
+        if (isGuestClip) sendRemoteNotice('warning', noticeText('Subida del video pendiente', res.error.userMessage));
       }
       await refresh();
     } finally {
@@ -420,6 +490,42 @@ export function VideosScreen({
   function uploadFor(videoId: string): WebUploadRecord | undefined {
     return uploads.find((u) => u.videoId === videoId && u.status === 'done');
   }
+
+  // Phone remote (DEC-022): Grabar / Detener from the phone in any mode, decided
+  // on the synchronous refs; the screen state (REC, saving, last QR) is mirrored.
+  const videoPresent = videosEnabled && eventId !== null;
+  const remoteRef = useRef<RemoteCommandHandler>(() => ({ ok: false, reason: REMOTE_REASONS.videoScreenMissing }));
+  useRemoteCommands('video', remoteRef, videoPresent);
+  useEffect(() => {
+    remoteRef.current = (command) => {
+      const decision = decideVideoCommand(command, {
+        available: videoPresent,
+        streamReady: camera.isLiveNow(),
+        recording: recordingRef.current,
+        saving: saving || finishingRef.current
+      });
+      if (!decision.ok) return decision;
+      if (command === 'video.stop') {
+        stopRecording();
+        return decision;
+      }
+      return startRecording() ? decision : { ok: false, reason: 'No se pudo empezar a grabar. Revisa la cámara en la PC.' };
+    };
+  });
+  useRemoteVideoState(
+    buildRemoteVideoState({
+      eventId,
+      videosEnabled,
+      eventName: activeEvent?.name ?? '',
+      streamReady: cameraLive,
+      recording,
+      elapsedSec: elapsed,
+      saving: saving || finishing,
+      publishing: publishingId !== null,
+      guest: remoteGuest
+    }),
+    videoPresent
+  );
 
   // The preview AND the overlay preview use a box matching the recorded frame
   // (rotated aspect for 90/270) inside the 16:9 stage, so items land exactly
@@ -576,10 +682,10 @@ export function VideosScreen({
               <PrimaryButton
                 size="lg"
                 icon="record"
-                disabled={!cameraLive || saving}
+                disabled={!cameraLive || saving || finishing}
                 onClick={startRecording}
               >
-                {saving ? 'Guardando…' : 'Grabar'}
+                {saving || finishing ? 'Guardando…' : 'Grabar'}
               </PrimaryButton>
             ) : (
               <DangerButton size="lg" icon="stop" onClick={stopRecording}>

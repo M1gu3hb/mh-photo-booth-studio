@@ -3,6 +3,7 @@ import {
   decidePhotoCommand,
   decideVideoCommand,
   isRemoteCommand,
+  PHOTO_NEEDS_ATTENTION,
   remoteCommandKind,
   screenMissingReason,
   type PhotoCommandContext,
@@ -89,6 +90,32 @@ describe('decidePhotoCommand', () => {
       const d = decidePhotoCommand('photo.print', photo({ mode: 'review', hasComposed: true, printStatus }));
       expect(d.ok).toBe(false);
     }
+  });
+
+  it('never prints while a new session is starting from review (the sheet on screen is the previous guest)', () => {
+    expect(decidePhotoCommand('photo.print', photo({ mode: 'review', hasComposed: true, busy: true }))).toEqual({
+      ok: false,
+      reason: 'Espera, la PC está ocupada'
+    });
+  });
+
+  it('a session stuck on an error at the PC tells the phone to go there', () => {
+    const stuck = photo({ mode: 'capturing', needsAttention: true });
+    for (const command of ['photo.start', 'photo.print', 'photo.next'] as const) {
+      expect(decidePhotoCommand(command, stuck)).toEqual({ ok: false, reason: PHOTO_NEEDS_ATTENTION });
+    }
+    // Composition failed: Revisión without a sheet.
+    expect(decidePhotoCommand('photo.print', photo({ mode: 'review', needsAttention: true }))).toEqual({
+      ok: false,
+      reason: PHOTO_NEEDS_ATTENTION
+    });
+    // A new guest may still start from review, and a failed start in setup can be retried.
+    expect(decidePhotoCommand('photo.start', photo({ mode: 'review', needsAttention: true }))).toEqual({ ok: true });
+    expect(decidePhotoCommand('photo.start', photo({ mode: 'setup', needsAttention: true }))).toEqual({ ok: true });
+    expect(decidePhotoCommand('photo.print', photo({ mode: 'setup', needsAttention: true }))).toEqual({
+      ok: false,
+      reason: 'No hay foto para imprimir'
+    });
   });
 
   it('finishes (next guest) only from review and not while busy', () => {

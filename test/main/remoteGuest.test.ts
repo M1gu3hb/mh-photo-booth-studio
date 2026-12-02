@@ -9,6 +9,7 @@ import type { RemotePhotoState, RemoteVideoState } from '../../src/shared/types/
 import type { LiveSessionPhase } from '../../src/shared/types/live';
 
 const QR = 'data:image/png;base64,QUFB';
+const QR_B = 'data:image/png;base64,QkJC';
 
 function photo(phase: LiveSessionPhase): RemotePhotoState {
   return {
@@ -81,6 +82,52 @@ describe('GuestSlot', () => {
     expect(slot.offer('photo', { folio: 'A-1', qrDataUrl: null }, 'Boda')).toBe(false); // same guest
     expect(slot.offer('photo', { folio: 'B-2', qrDataUrl: null }, 'Boda')).toBe(true);
     expect(slot.get()).toBeNull();
+  });
+
+  it('dual mode: a stale video guest re-sent during the next photo session never comes back', () => {
+    const slot = new GuestSlot();
+    expect(slot.offer('video', { folio: 'V-A', qrDataUrl: QR }, 'Boda')).toBe(true);
+    expect(slot.sessionStarted('photo')).toBe(true); // photo guest B: countdown
+    // Videos keeps re-sending its last clip with every state change (camera flicker, «Ver QR»).
+    expect(slot.offer('video', { folio: 'V-A', qrDataUrl: QR }, 'Boda')).toBe(false);
+    expect(slot.get()).toBeNull();
+    expect(slot.offer('photo', { folio: 'F-B', qrDataUrl: QR_B }, 'Boda')).toBe(true);
+    expect(slot.offer('video', { folio: 'V-A', qrDataUrl: QR }, 'Boda')).toBe(false);
+    expect(slot.get()).toEqual({ kind: 'photo', folio: 'F-B', qrDataUrl: QR_B });
+  });
+
+  it('dual mode: a newer video guest is never replaced by the photo guest still in review', () => {
+    const slot = new GuestSlot();
+    slot.offer('photo', { folio: 'F-B', qrDataUrl: QR_B }, 'Boda');
+    expect(slot.sessionStarted('video')).toBe(true); // video guest C records
+    expect(slot.offer('photo', { folio: 'F-B', qrDataUrl: QR_B }, 'Boda')).toBe(false); // B: Imprimir changed its state
+    expect(slot.offer('video', { folio: 'V-C', qrDataUrl: QR }, 'Boda')).toBe(true);
+    expect(slot.offer('photo', { folio: 'F-B', qrDataUrl: QR_B }, 'Boda')).toBe(false);
+    expect(slot.get()?.folio).toBe('V-C');
+  });
+
+  it('a guest that took the slot retires the other station even without a capture in between', () => {
+    const slot = new GuestSlot();
+    slot.offer('video', { folio: 'V-A', qrDataUrl: QR }, 'Boda');
+    expect(slot.offer('photo', { folio: 'F-B', qrDataUrl: QR_B }, 'Boda')).toBe(true); // QR of B arrived later
+    expect(slot.offer('video', { folio: 'V-A', qrDataUrl: QR }, 'Boda')).toBe(false);
+    expect(slot.get()?.folio).toBe('F-B');
+  });
+
+  it('a single-photo «Repetir» republishes the same folio and it still reaches the phone', () => {
+    const slot = new GuestSlot();
+    slot.offer('photo', { folio: 'F-B', qrDataUrl: QR_B }, 'Boda');
+    expect(slot.sessionStarted('photo')).toBe(true);
+    expect(slot.offer('photo', { folio: 'F-B', qrDataUrl: QR_B }, 'Boda')).toBe(true);
+  });
+
+  it('a retired folio stays retired across clear() (server restart), but only within its event', () => {
+    const slot = new GuestSlot();
+    slot.offer('video', { folio: 'V-A', qrDataUrl: QR }, 'Boda');
+    slot.sessionStarted('photo');
+    slot.clear();
+    expect(slot.offer('video', { folio: 'V-A', qrDataUrl: QR }, 'Boda')).toBe(false);
+    expect(slot.offer('video', { folio: 'V-A', qrDataUrl: QR }, 'XV años')).toBe(true);
   });
 
   it('forgets the guest when the event changes, ignoring unknown event names', () => {

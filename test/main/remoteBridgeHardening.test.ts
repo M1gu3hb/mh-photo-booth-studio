@@ -138,6 +138,36 @@ describe('RemoteBridge guest QR never crosses guests', () => {
     h.bridge.updateVideo(video({ recording: true, folio: 'V-1', qrDataUrl: QR }));
     expect((await p.take(isGuest, 'video guest cleared')).guest).toBeNull();
   });
+
+  it('dual mode: the stations keep re-sending their last guest, yet the phone only shows the newest', async () => {
+    const h = await startHarness();
+    const p = await watcher(h);
+    h.bridge.setScreens({ photo: true, video: true });
+    h.bridge.updateVideo(video({ folio: 'V-A', qrDataUrl: QR }));
+    expect((await p.take(isGuest, 'video guest A')).guest.folio).toBe('V-A');
+
+    h.bridge.updatePhoto(makeState({ phase: 'countdown', countdown: 3 })); // photo guest B starts
+    expect((await p.take(isGuest, 'guest cleared')).guest).toBeNull();
+    h.bridge.updateVideo(video({ streamReady: false, folio: 'V-A', qrDataUrl: QR })); // camera flicker
+    h.bridge.updateVideo(video({ publishing: true, folio: 'V-A', qrDataUrl: QR })); // «Ver QR» on the list
+    await sleep(50);
+    expect(p.received(isGuest)).toHaveLength(0); // A never came back during B's countdown
+
+    h.bridge.updatePhoto(makeState({ phase: 'review', folio: 'F-B', qrDataUrl: QR_B, publishStatus: 'done' }));
+    expect((await p.take(isGuest, 'photo guest B')).guest.folio).toBe('F-B');
+    h.bridge.updateVideo(video({ folio: 'V-A', qrDataUrl: QR }));
+    await sleep(50);
+    expect(p.received(isGuest)).toHaveLength(0); // nor did it replace B
+
+    h.bridge.updateVideo(video({ recording: true })); // video guest C records, B still in review
+    expect((await p.take(isGuest, 'guest cleared for C')).guest).toBeNull();
+    h.bridge.updateVideo(video({ folio: 'V-C', qrDataUrl: QR }));
+    expect((await p.take(isGuest, 'video guest C')).guest.folio).toBe('V-C');
+    h.bridge.updatePhoto(
+      makeState({ phase: 'review', folio: 'F-B', qrDataUrl: QR_B, publishStatus: 'done', printStatus: 'saved' })
+    );
+    expect((await guestForNewPhone(h)).folio).toBe('V-C'); // B's Imprimir did not take the slot back
+  });
 });
 
 describe('RemoteBridge screen state', () => {

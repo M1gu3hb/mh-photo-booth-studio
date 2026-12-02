@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Outlet } from 'react-router-dom';
 import type { AppInfo } from '@shared/types/app';
+import { useRemoteAlerts } from '@renderer/hooks/useRemoteAlerts';
 import { Sidebar } from './Sidebar';
 import { Topbar } from './Topbar';
 import './layout.css';
@@ -8,6 +9,7 @@ import './layout.css';
 /** Admin layout: brass sidebar + topbar + routed content area. */
 export function AppShell() {
   const [version, setVersion] = useState('0.1.0');
+  useRemoteAlerts();
 
   useEffect(() => {
     let active = true;

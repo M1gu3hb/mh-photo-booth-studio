@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Button, Modal, StatusBadge, Icon } from '@renderer/components/ui';
 import { useBranding } from '@renderer/theme/ThemeProvider';
 import { useEvents } from '@renderer/state/EventsProvider';
+import { useRemoteAlerts } from '@renderer/hooks/useRemoteAlerts';
 import { SessionScreen } from './SessionScreen';
 import './eventmode.css';
 
@@ -17,6 +18,7 @@ export function EventModeScreen() {
   const { activeEvent } = useEvents();
   const [confirmExit, setConfirmExit] = useState(false);
   const [online, setOnline] = useState(navigator.onLine);
+  useRemoteAlerts();
 
   useEffect(() => {
     void window.photoBooth.app.setFullscreen(true);

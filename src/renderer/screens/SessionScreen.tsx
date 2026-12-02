@@ -14,15 +14,21 @@ import {
   Icon,
   useToast
 } from '@renderer/components/ui';
-import type { LiveSessionState, LiveCommand } from '@shared/types/live';
+import type { LiveCommand } from '@shared/types/live';
 import { useEvents } from '@renderer/state/EventsProvider';
 import { useCamera, type CameraOverride } from '@renderer/hooks/useCamera';
 import { useRotatedVideoStyle } from '@renderer/hooks/useRotatedVideoStyle';
-import { nextRotation, normalizeRotation, normalizeZoom } from '@renderer/lib/camera/rotation';
+import { usePhotoCameraFraming } from '@renderer/hooks/usePhotoCameraFraming';
 import { playBeep, playShutter } from '@renderer/lib/sound';
 import { composeSession, CompositionError } from '@renderer/lib/composition/composeSession';
 import { useLivePrint, type PrintSource } from '@renderer/hooks/useLivePrint';
 import { useSessionPublish } from '@renderer/hooks/useSessionPublish';
+import { useLiveStatePublisher } from '@renderer/hooks/useLiveStatePublisher';
+import { sendRemoteNotice, useRemoteCommands, useRemoteProblemNotice } from '@renderer/hooks/useRemoteCommands';
+import { photoCommandContext, printNotice, type RemoteCommandHandler } from '@renderer/lib/remote/remoteCommands';
+import { decidePhotoCommand } from '@shared/remote/decide';
+import { createRunGuard } from '@renderer/lib/runGuard';
+import { buildLiveState, type SessionMode } from '@shared/lib/liveState';
 import { ReviewActions } from '@renderer/components/session/ReviewActions';
 import { RepeatSessionDialog } from '@renderer/components/session/RepeatSessionDialog';
 import { CameraControls } from '@renderer/components/session/CameraControls';
@@ -42,7 +48,7 @@ import { describeCaptureFailure, type CameraErrorInfo } from '@renderer/lib/came
 import { describeCaptureBlock } from '@renderer/lib/camera/health';
 import './session.css';
 
-type Mode = 'setup' | 'capturing' | 'composing' | 'review';
+type Mode = SessionMode;
 interface Problem {
   userMessage: string;
   action: string;
@@ -88,39 +94,9 @@ export function SessionScreen({ embedded = false, cameraOverride = null }: Sessi
   // REN-04 — "Repetir sesión" deletes for good, so it always asks first.
   const [repeatOpen, setRepeatOpen] = useState(false);
   const [repeating, setRepeating] = useState(false);
-  // Fase 21 — camera rotation (fixes landscape-only virtual cams like iVCam).
-  const [rotation, setRotation] = useState<number>(() =>
-    normalizeRotation(Number(localStorage.getItem('pb.rot.photo')) || 0)
-  );
-  const [zoom, setZoom] = useState<number>(() =>
-    normalizeZoom(Number(localStorage.getItem('pb.zoom.photo')) || 1)
-  );
-  // Fase A — per-camera horizontal flip (mirror). Unified: preview + public view
-  // + saved photo all follow it, so "what you see is what you get". Default OFF
-  // (feed shown as-is); the operator flips it if their camera mirrors the source.
-  const [mirror, setMirror] = useState<boolean>(
-    () => localStorage.getItem('pb.mirror.photo') === '1'
-  );
+  // Rotation (iVCam), zoom and mirror of the photo camera, remembered on this PC.
+  const { rotation, zoom, mirror, rotate: rotateCamera, applyZoom, toggleMirror } = usePhotoCameraFraming();
   const { wrapRef, style: rotStyle } = useRotatedVideoStyle(rotation, mirror, zoom);
-  const rotateCamera = useCallback(() => {
-    setRotation((r) => {
-      const next = nextRotation(r);
-      localStorage.setItem('pb.rot.photo', String(next));
-      return next;
-    });
-  }, []);
-  const applyZoom = useCallback((value: number) => {
-    const z = normalizeZoom(value);
-    setZoom(z);
-    localStorage.setItem('pb.zoom.photo', String(z));
-  }, []);
-  const toggleMirror = useCallback(() => {
-    setMirror((m) => {
-      const next = !m;
-      localStorage.setItem('pb.mirror.photo', next ? '1' : '0');
-      return next;
-    });
-  }, []);
 
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [countdownSecs, setCountdownSecs] = useState(3);
@@ -136,6 +112,10 @@ export function SessionScreen({ embedded = false, cameraOverride = null }: Sessi
   const [working, setWorking] = useState(false);
   const capturesRef = useRef<(string | null)[]>([]);
   const cancelledRef = useRef(false);
+  // Synchronous guard (REM-12), claimed before any await: two starts (phone,
+  // public view, button) that land before React re-renders never both run.
+  // Prints use the refs of useLivePrint (isPrintingNow / statusNow).
+  const [startGuard] = useState(createRunGuard);
   // One print path for the button, the live 'print' command and History reprint;
   // a guest/phone 'print' prints each session at most once.
   const livePrint = useLivePrint(session?.session.id ?? null);
@@ -160,60 +140,33 @@ export function SessionScreen({ embedded = false, cameraOverride = null }: Sessi
     });
   }, []);
 
-  // Broadcast the live session state to the public-display window on every change.
+  // Phone remote (DEC-022), manual or auto mode alike (REM-02). Registered
+  // before the live publisher so the photo state is re-sent after presence returns.
+  const photosUsable = Boolean(activeEvent?.enablePhotos && activeEvent.templateId);
+  const remoteRef = useRef<RemoteCommandHandler>(() => ({ ok: false, reason: 'La PC no está lista' }));
+  useRemoteCommands('photo', remoteRef, photosUsable);
+
+  // Broadcast the live session state (public view + phone) on every real change;
+  // an idle state when Sesión closes (REM-09).
   const liveCameraId = camera.lastDevice?.deviceId ?? cameraOverride?.deviceId ?? null;
-  useEffect(() => {
-    const phase: LiveSessionState['phase'] =
-      mode === 'setup'
-        ? 'idle'
-        : mode === 'composing'
-          ? 'composing'
-          : mode === 'review'
-            ? 'review'
-            : flashing
-              ? 'flash'
-              : countdown !== null
-                ? 'countdown'
-                : 'capturing';
-    const liveState: LiveSessionState = {
-      phase,
-      photoIndex: currentIndex,
-      photoCount: session?.photoCount ?? activeEvent?.defaultPhotoCount ?? 0,
-      countdown,
-      poseText,
-      autoMode,
-      eventName: activeEvent?.name ?? '',
-      qrDataUrl: mode === 'review' ? publish.qrDataUrl : null,
-      folio: mode === 'review' ? publish.folio : null,
-      publishStatus: mode === 'review' ? publish.status : 'idle',
-      qrInsteadOfPrint,
-      printStatus: livePrint.status,
-      // The camera really taking the photos (after any fallback), so guests
-      // always frame themselves on the same physical camera (GAP3-03).
-      cameraDeviceId: liveCameraId,
-      mirrored: mirror,
-      rotation,
-      zoom
-    };
-    void window.photoBooth.live.publishState(liveState);
-  }, [
+  const liveState = buildLiveState({
     mode,
     flashing,
     countdown,
     currentIndex,
+    photoCount: session?.photoCount ?? activeEvent?.defaultPhotoCount ?? 0,
     poseText,
-    composed,
     autoMode,
-    session,
-    activeEvent,
+    eventName: activeEvent?.name ?? '',
     publish,
     qrInsteadOfPrint,
-    livePrint.status,
-    liveCameraId,
-    mirror,
+    printStatus: livePrint.status,
+    cameraDeviceId: liveCameraId,
+    mirrored: mirror,
     rotation,
     zoom
-  ]);
+  });
+  useLiveStatePublisher(liveState, photosUsable);
 
   // Keep the latest command handler (auto mode) without re-subscribing each render.
   const commandRef = useRef<(command: LiveCommand) => void>(() => undefined);
@@ -239,6 +192,37 @@ export function SessionScreen({ embedded = false, cameraOverride = null }: Sessi
     };
   });
   useEffect(() => window.photoBooth.live.onCommand((command) => commandRef.current(command)), []);
+
+  // Phone commands: decided on synchronous refs and acked at once; the capture
+  // or print keeps running and its progress reaches the phone as state/notice.
+  useEffect(() => {
+    remoteRef.current = (command) => {
+      const sessionId = session?.session.id ?? null;
+      const ctx = photoCommandContext({
+        mode,
+        cameraReady,
+        starting: startGuard.isRunning(),
+        repeating,
+        working,
+        hasComposed: Boolean(composed),
+        printingNow: livePrint.isPrintingNow(),
+        isPrinting: livePrint.isPrinting,
+        printStatus: livePrint.statusNow(sessionId),
+        hasError: Boolean(captureError || composeError)
+      });
+      const decision = decidePhotoCommand(command, ctx);
+      if (!decision.ok) return decision;
+      if (command === 'photo.start') void startSession();
+      // Same print path as Imprimir; like any remote print, once per session.
+      else if (command === 'photo.print') void quickPrint('guest');
+      else finalize();
+      return decision;
+    };
+  });
+  // The ack above said ok before the work ran: a failed start, capture or
+  // composition reaches the phone as a notice ("En la PC: …").
+  useRemoteProblemNotice(captureError);
+  useRemoteProblemNotice(composeError);
 
   // Fase 17 — auto mode with QR screen: reset for the next guest after a pause
   // (in case nobody presses "Siguiente" on the public screen). The short pause
@@ -394,6 +378,10 @@ export function SessionScreen({ embedded = false, cameraOverride = null }: Sessi
   }
 
   async function startSession() {
+    await startGuard.run(runNewSession);
+  }
+
+  async function runNewSession() {
     if (!activeEvent) return;
     web.reset();
     currentSessionIdRef.current = null;
@@ -480,7 +468,12 @@ export function SessionScreen({ embedded = false, cameraOverride = null }: Sessi
 
   async function quickPrint(source: PrintSource) {
     if (!session || !activeEvent) return;
-    await livePrint.print({ event: activeEvent, sessionId: session.session.id, kind: 'print' }, source);
+    const outcome = await livePrint.print({ event: activeEvent, sessionId: session.session.id, kind: 'print' }, source);
+    // The phone sees the same honest result as the PC toast.
+    if (outcome) {
+      const notice = printNotice(outcome.toast);
+      sendRemoteNotice(notice.tone, notice.text);
+    }
   }
 
   /** Capture failed mid-session: drop it directly unless it already had a result. */

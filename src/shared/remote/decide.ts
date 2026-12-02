@@ -21,6 +21,11 @@ export interface PhotoCommandContext {
   printing: boolean;
   /** Print state of the CURRENT session: a remote print happens at most once. */
   printStatus: LivePrintStatus;
+  /**
+   * The PC shows a capture/compose error that only the operator can resolve
+   * there (Reintentar foto / Cancelar sesión / Repetir).
+   */
+  needsAttention?: boolean;
 }
 
 /** Videos screen (or the video half of dual mode) at command time. */
@@ -59,22 +64,32 @@ const PRINT_DONE_REASON: Record<Exclude<LivePrintStatus, 'idle'>, string> = {
   failed: 'La impresión falló; reimprime desde la PC'
 };
 
+/** A session stopped on an error at the PC: the phone cannot fix it, the operator must. */
+export const PHOTO_NEEDS_ATTENTION = 'La PC necesita atención. Revisa la pantalla de la PC.';
+const PHOTO_BUSY = 'Espera, la PC está ocupada';
+
+/** The usual refusal, or "go to the PC" when a session is stuck on an error there. */
+function blocked(ctx: PhotoCommandContext, reason: string): RemoteDecision {
+  return reject(ctx.needsAttention && ctx.mode !== 'setup' ? PHOTO_NEEDS_ATTENTION : reason);
+}
+
 export function decidePhotoCommand(command: RemoteCommandName, ctx: PhotoCommandContext): RemoteDecision {
   switch (command) {
     case 'photo.start':
-      if (ctx.busy || (ctx.mode !== 'setup' && ctx.mode !== 'review')) {
-        return reject('Ya hay una sesión en curso');
-      }
+      if (ctx.busy) return reject('Ya hay una sesión en curso');
+      if (ctx.mode !== 'setup' && ctx.mode !== 'review') return blocked(ctx, 'Ya hay una sesión en curso');
       if (!ctx.cameraReady) return reject('La cámara no está lista');
       return OK;
     case 'photo.print':
-      if (ctx.mode !== 'review' || !ctx.hasComposed) return reject('No hay foto para imprimir');
+      // A new session is starting from review: the sheet on screen is the previous guest's.
+      if (ctx.busy) return reject(PHOTO_BUSY);
+      if (ctx.mode !== 'review' || !ctx.hasComposed) return blocked(ctx, 'No hay foto para imprimir');
       if (ctx.printing) return reject(PRINT_DONE_REASON.printing);
       if (ctx.printStatus !== 'idle') return reject(PRINT_DONE_REASON[ctx.printStatus]);
       return OK;
     case 'photo.next':
-      if (ctx.mode !== 'review') return reject('No hay sesión que terminar');
-      if (ctx.busy) return reject('Espera, la PC está ocupada');
+      if (ctx.mode !== 'review') return blocked(ctx, 'No hay sesión que terminar');
+      if (ctx.busy) return reject(PHOTO_BUSY);
       return OK;
     default:
       return reject(REMOTE_REASONS.invalidCommand);

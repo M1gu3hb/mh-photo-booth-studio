@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import { useToast } from '@renderer/components/ui';
-import type { SessionPrintInput } from '@renderer/lib/print/sessionPrint';
+import type { SessionPrintInput, SessionPrintOutcome } from '@renderer/lib/print/sessionPrint';
 import {
   canGuestPrint,
   livePrintStatus,
@@ -20,7 +20,14 @@ interface UseLivePrint {
   status: LivePrintStatus;
   isPrinting: boolean;
   directPrinter: string | null;
-  print: (input: SessionPrintInput, source: PrintSource) => Promise<void>;
+  /**
+   * Resolves with the outcome (its toast was already shown), or null when the
+   * request was dropped (guest repeat, or another print still in flight).
+   */
+  print: (input: SessionPrintInput, source: PrintSource) => Promise<SessionPrintOutcome | null>;
+  /** Synchronous reads for remote commands decided before React re-renders. */
+  isPrintingNow: () => boolean;
+  statusNow: (sessionId: string | null) => LivePrintStatus;
 }
 
 /**
@@ -34,10 +41,10 @@ export function useLivePrint(sessionId: string | null): UseLivePrint {
   const sessionPrint = useSessionPrint();
   const [mark, setMark] = useState<SessionPrintMark | null>(null);
   const markRef = useRef<SessionPrintMark | null>(null);
-  const { print: printSession } = sessionPrint;
+  const { print: printSession, isPrintingNow } = sessionPrint;
 
   const print = useCallback(
-    async (input: SessionPrintInput, source: PrintSource): Promise<void> => {
+    async (input: SessionPrintInput, source: PrintSource): Promise<SessionPrintOutcome | null> => {
       const id = input.sessionId;
       if (source === 'guest' && !canGuestPrint(markRef.current, id)) {
         const printing = livePrintStatus(markRef.current, id) === 'printing';
@@ -47,7 +54,7 @@ export function useLivePrint(sessionId: string | null): UseLivePrint {
           message: 'Se ignoró el Imprimir del invitado. Para otra copia usa Imprimir aquí o Reimprimir en Historial.',
           durationMs: INFO_TOAST_MS
         });
-        return;
+        return null;
       }
       const update = (next: SessionPrintMark) => {
         markRef.current = next;
@@ -55,14 +62,19 @@ export function useLivePrint(sessionId: string | null): UseLivePrint {
       };
       const outcome = await printSession(input, () => update({ sessionId: id, status: 'printing' }));
       if (outcome) update({ sessionId: id, status: printStatusFromJob(outcome.job) });
+      return outcome;
     },
     [notify, printSession]
   );
+
+  const statusNow = useCallback((id: string | null) => livePrintStatus(markRef.current, id), []);
 
   return {
     status: livePrintStatus(mark, sessionId),
     isPrinting: sessionPrint.isPrinting,
     directPrinter: sessionPrint.directPrinter,
-    print
+    print,
+    isPrintingNow,
+    statusNow
   };
 }
