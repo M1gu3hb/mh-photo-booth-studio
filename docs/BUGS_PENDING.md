@@ -169,3 +169,22 @@ informe de auditoría §3.3, §3.5 y §3.6.
 
 ## Histórico (resueltos antes) — ver docs/BUGS.md
 BUG-001…BUG-008 (BUG-008 critical: CSP sobre `file://` → protocolo `app://`, DEC-018).
+
+---
+
+## 9. Notas de la versión web/PWA (rama `feat/pwa-navegador`, DEC-028)
+
+Sección agregada por la rama de la PWA. Los dos primeros son bugs de **escritorio** que la web ya
+evita; quedan abiertos en Electron.
+
+| ID | Zona | Sáb. | Qué falta | Qué hacer |
+|---|---|---|---|---|
+| WEB-03 (escritorio) | A | Sí | `WebService.publish` crea la fila de `web_uploads` **después** de `ensureEventFolio`: una publicación sin internet en el escritorio no deja nada que reintentar | La PWA crea la fila primero ("cola primero", `src/web/web/uploadQueue.ts`). Portar ese orden al escritorio después del evento |
+| MAIN-11 (escritorio) | A | — | `BackupService.importEvent` escribe cada entrada `event/*` con `join(carpetaDelEvento, nombre)` sin contención: un nombre con `../` (o `..\` en Windows) escribe fuera de la carpeta del evento (zip-slip) | La PWA rechaza esos nombres antes de extraer (`src/web/zip/eventImport.ts`). Importar en el escritorio solo zips propios; portar la validación después |
+| SCR-800 | A | — | `SessionScreen.tsx` tiene 772 líneas y `VideosScreen.tsx` 789, al borde del límite de 800 | Dividir antes de agregarles funciones (hooks/subcomponentes) |
+| PWA-01 | Web | Sí* | Chrome no distingue "impreso" de "cancelado" en la vista previa: un trabajo cancelado queda como completado | Usar `--kiosk-printing`; la foto siempre se guarda antes |
+| PWA-02 | Web | — | La impresora aparece como `chrome-default` en los avisos | Cosmético; el nombre lo fija el spec |
+| PWA-03 | Web | — | Eventos o plantillas con el mismo `updatedAt` al milisegundo pueden listarse en otro orden que en el escritorio | Sin impacto práctico |
+| PWA-04 | Web | Sí* | El clip de video se arma entero en memoria antes de guardarse (igual que GAP3-01 del escritorio) | Clips cortos; detenerlos siempre |
+
+*Solo si se usa la versión web el sábado.

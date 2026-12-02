@@ -3,7 +3,7 @@ import type { PhotoBoothApi } from '@shared/types/api';
 import type { PrintRequest } from '@shared/types/print';
 import { createWebApi } from '../api/createWebApi';
 import type { WebContext } from '../context';
-import { getBlob } from '../files/fileStore';
+import { getBlob, putFile } from '../files/fileStore';
 import { clearRingLog, readRingLog } from '../logging/ringLog';
 import { buildPrintDocument, type PrintFrameJob } from '../print/printFrame';
 import { CHROME_PRINTER, WebPrintService } from '../print/printService';
@@ -142,6 +142,35 @@ describe('web print service', () => {
     expect(pageCount(html)).toBe(2);
     expect(html).toContain('transform: rotate(90deg)');
     expect(html).toContain('width: 6in; height: 4in; left: -1in; top: 1in;');
+  });
+
+  it('two concurrent retries of one failed job print it once and resolve to the same record', async () => {
+    frame.mockRejectedValueOnce(new Error('print() threw'));
+    const failed = unwrap(await api.print.print(request()));
+    let release: () => void = () => undefined;
+    frame.mockImplementationOnce(() => new Promise<void>((resolve) => (release = resolve)));
+    const pending = Promise.all([api.print.retry(failed.id), api.print.retry(failed.id)]);
+    await vi.waitFor(() => expect(frame.mock.calls.length).toBeGreaterThanOrEqual(2));
+    release();
+    const [a, b] = (await pending).map(unwrap);
+    expect(frame).toHaveBeenCalledTimes(2); // the first print + ONE retry
+    expect(a).toEqual(b);
+    expect(a).toMatchObject({ id: failed.id, status: 'completed' });
+  });
+
+  it('a retry after the previous one settled (failed or thrown) runs again', async () => {
+    frame.mockRejectedValueOnce(new Error('spooler down'));
+    const failed = unwrap(await api.print.print(request()));
+    frame.mockRejectedValueOnce(new Error('spooler down'));
+    expect(unwrap(await api.print.retry(failed.id)).status).toBe('failed');
+
+    const sheet = await getBlob(ctx.db, failed.printSheetPath);
+    await ctx.db.delete('files', failed.printSheetPath);
+    expect(errorOf(await api.print.retry(failed.id))?.code).toBe('PRINT_SHEET_FAILED');
+    await putFile(ctx.db, failed.printSheetPath, sheet as Blob);
+
+    expect(unwrap(await api.print.retry(failed.id)).status).toBe('completed');
+    expect(frame).toHaveBeenCalledTimes(3); // print + failed retry + this retry; the thrown one never printed
   });
 
   it('direct print without a printer fails like the desktop (PRINTER_NOT_SELECTED) and can be retried', async () => {

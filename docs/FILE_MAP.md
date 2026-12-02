@@ -106,3 +106,36 @@
 - **Medio:** servicios, handlers, contrato IPC (4 archivos), `useCamera`, `sessionPrint`, composición,
   `LiveSessionState` (lo leen la pública y el teléfono).
 - **Bajo:** pantallas/CSS (respetar tokens y el límite de 800 líneas).
+
+## `src/web/` — versión navegador/PWA (rama `feat/pwa-navegador`, DEC-028)
+
+- Raíz del repo: `vite.pwa.config.ts` (build a `dist/pwa`, proxy `/api` en dev/preview, CSP),
+  `vitest.pwa.config.ts` (specs `src/web/**/*.spec.ts` con `fake-indexeddb`), `tsconfig.pwa.json`
+  (app DOM), `tsconfig.pwa-sw.json` (service worker), `tsconfig.pwa-build.json` (código de build en
+  Node), `tsconfig.pwa-test.json` (specs).
+- `index.html`, `main.tsx`, `install.ts`, `config.ts` (constantes públicas), `context.ts` (gemelo del
+  `AppContext`), `types/web-apis.d.ts`.
+- `api/` — un archivo por grupo del contrato: `core` (app, settings, storage, db, license, camera),
+  `events`, `templates`, `printTemplates`, `sessions` (sessions, history, qr), `print`, `web`,
+  `backup`, `media` (branding, videos, videoTemplates), `display` (display, live, remote),
+  `diagnostics`; más `createWebApi`, `run`, `call`, `notYet`, `unsupported`.
+- `db/` — `schema` (stores e índices), `repo` (repositorio genérico), `kvSettings`, `seed`.
+- `files/` — `fileStore` (Blobs por ruta, transacciones estrictas), `objectUrls`, `pickers`,
+  `imageSize`.
+- `services/` — `eventRules`, `eventsService`, `templatesService`, `templateRecords`,
+  `sessionsService`, `sessionRecords`, `qrService`, `printTemplatesService`, `videosService`,
+  `settingsRules`.
+- `print/` — `printService`, `printFrame` (iframe + `print()`), `printRequest`, `printErrors`.
+- `web/` — `folioClient`, `uploadQueue`, `uploadRows`, `mediaUpload`, `mediaFolio`, `retryRun`,
+  `retryLoop`, `pendingUploads`, `queueSignal`.
+- `zip/` — `zipWriter`, `zipReader`, `templateZip`, `eventZip`, `eventImport`, `sessionZip`,
+  `folderExport`.
+- `display/` — `gesture`, `gestureHint`, `fullscreen`, `publicWindow`, `publicScreen`, `operatorLock`,
+  `wakeLock`. `live/channel.ts` (BroadcastChannel). `diagnostics/` — `webDiagnostics`, `probes`,
+  `diagnosticsExport`. `logging/` — `ringLog`, `logStore`.
+- `pwa/` — `sw` (sin imports), `registerSW`, `banner`, `persistence`, `statusPill`, `routes`.
+  `styles/web.css` (solo tokens). `build/` — `pwaPlugin`, `webManifest`, `precache`, `secretScan`.
+- `public/` — `vercel.json` (proxy `/api`, cabeceras) e `icons/`.
+- `__tests__/` — specs (contrato, cerca de imports, paridad contra los servicios reales del
+  escritorio, zips, cola de subidas, service worker, etc.) y sus helpers.
+- Docs: `docs/PWA.md` (runbook del operador, despliegue y checklist de ensayo).

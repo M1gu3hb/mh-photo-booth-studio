@@ -10,24 +10,20 @@ type LooseApi = Record<string, Namespace>;
 /** Push-only subscriptions in PhotoBoothApi that have no IPC invoke channel. */
 const SUBSCRIPTIONS: Record<string, readonly string[]> = {
   live: ['onState', 'onCommand'],
-  remote: ['onInfo']
+  remote: ['onInfo', 'onCommand', 'onAlert']
 };
 
 /**
  * Pinned NOT_YET registry. A notYet namespace answers ANY method name, so neither
  * `satisfies PhotoBoothApi` nor the method check below can see a method missing
  * from it: implementing a namespace (or leaving one on the fallback) must show up
- * as an edit here. At release only remote.start/stop and storage.pickDataRoot/setDataRoot remain
- * (remote.getInfo answers the stopped shape and remote.onInfo is a no-op, final spec §9).
+ * as an edit here. This is the RELEASE list (stage 6): only the phone remote's
+ * start/stop and the desktop data-root picker remain. remote.getInfo answers the
+ * stopped shape, the remote subscriptions are no-ops and ack/setPresence/
+ * publishVideoState/notice succeed silently, as the desktop does with the remote off
+ * (final spec §9).
  */
-const EXPECTED_NOT_YET = [
-  'storage.pickDataRoot',
-  'storage.setDataRoot',
-  'videos.*',
-  'videoTemplates.*',
-  'remote.start',
-  'remote.stop'
-];
+const EXPECTED_NOT_YET = ['storage.pickDataRoot', 'storage.setDataRoot', 'remote.start', 'remote.stop'];
 
 /** Every invokable `[namespace, method]` pair (event `*Channel` keys are push channels, not methods). */
 function invokableMethods(): Array<[string, string]> {

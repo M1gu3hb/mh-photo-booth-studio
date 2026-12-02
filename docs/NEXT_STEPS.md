@@ -65,3 +65,18 @@
 3. Cambio pequeño y verificable + docs vivos.
 4. Para verlo en la app instalada: reconstruir + reinstalar (`docs/PROMPTS.md`, `docs/RELEASE_PACKAGING.md`).
 5. Verificación headless siempre con `PBS_DATA_ROOT` aislado (nunca el data root real del owner).
+
+## Versión web/PWA (rama `feat/pwa-navegador`, DEC-028)
+
+1. **Revisión y commit de S6**, luego aprobación del owner **en el chat** para crear el proyecto
+   Vercel `mh-photo-booth-pwa` y desplegar a producción desde el commit etiquetado `pwa-v1.0.0`
+   (`docs/PWA.md` §7). Último deploy: **viernes 2026-12-04, 18:00**; nada el sábado. Anotar el
+   project ID en `docs/PWA.md`.
+2. **Probes post-deploy** (`docs/PWA.md` §7): cabeceras, `sw.js` sin caché, proxy con clave falsa →
+   401, `/api/media/NOPE` → 404 sin caché, BUILD_ID nuevo en Diagnóstico, `website` sin deploys nuevos.
+3. **Preparar la laptop del sábado** con el owner (`docs/PWA.md` §3): perfil dedicado con
+   `--kiosk-printing`, instalar, persistencia, cámara, clave, zips de plantillas y evento, QR del evento
+   a la galería, impresora predeterminada.
+4. **Ensayo** con el checklist de `docs/PWA.md` §9 y exportar el evento a USB.
+5. Después del evento: decidir si la rama se fusiona; portar al escritorio la cola primero (WEB-03) y
+   la protección zip-slip (MAIN-11) que ya tiene la web.

@@ -23,7 +23,7 @@ export type WriteTx<N extends Store> = IDBPTransaction<PbsSchema, N[], 'readwrit
 export interface FilesTx {
   objectStore(name: 'files'): {
     put(value: FileRecord): Promise<unknown>;
-    delete(key: IDBKeyRange): Promise<void>;
+    delete(key: string | IDBKeyRange): Promise<void>;
     getAllKeys(query: IDBKeyRange): Promise<string[]>;
   };
   done: Promise<void>;
@@ -103,6 +103,16 @@ export function putInTx(tx: FilesTx, path: string, blob: Blob): void {
   assertDataPath(path);
   const record: FileRecord = { path, blob, size: blob.size, type: blob.type, updatedAt: new Date().toISOString() };
   queued(tx.objectStore('files').put(record));
+  tx.done.then(
+    () => revokePath(path),
+    () => undefined
+  );
+}
+
+/** Queues the deletion of the file at `path` in `tx`; its cached object URL is revoked once it commits. */
+export function deleteFileInTx(tx: FilesTx, path: string): void {
+  assertDataPath(path);
+  queued(tx.objectStore('files').delete(path));
   tx.done.then(
     () => revokePath(path),
     () => undefined

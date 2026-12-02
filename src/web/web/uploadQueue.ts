@@ -8,7 +8,7 @@ import type { KvSettings } from '../db/kvSettings';
 import { Repo } from '../db/repo';
 import type { WebDb, WebUploadWebRecord } from '../db/schema';
 import { getBlob } from '../files/fileStore';
-import { FolioClient, failureKind, webError } from './folioClient';
+import { FolioClient, failureKind, offlineError, webError } from './folioClient';
 import { folioPageUrl, mediaFolio } from './mediaFolio';
 import { uploadDirect, uploadSimple, type BlobUpload, type PublishFile, type UploadTarget } from './mediaUpload';
 import { requestQueueRun } from './queueSignal';
@@ -258,10 +258,13 @@ export class WebUploadQueue {
 
   /** Offline → the row stays pending (due when the network returns); else 'failed' with a backoff. */
   private async recordFailure(err: unknown, media: MediaRef, row: WebUploadWebRecord): Promise<WebPublishResult> {
-    const error =
+    const raised =
       err instanceof AppError ? err : webError('Falló la subida.', 'Reintenta más tarde.', err instanceof Error ? err.name : 'error');
+    const offline = failureKind(raised) === 'offline';
+    // The client's offline text talks about a photo: a queued video row (and its toast) says "el video".
+    const error = offline && media.mediaType === 'video' ? offlineError('video') : raised;
     this.recorded.add(error);
-    if (failureKind(error) === 'offline') {
+    if (offline) {
       await this.rows.markQueued(row.id, error.userMessage);
       const predicted = this.predictiveQr ? await this.predict(media, row.id) : null;
       if (predicted) return predicted;

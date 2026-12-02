@@ -866,3 +866,42 @@ skeuomórfica Jardines. 40 tests verdes; 30 sesiones simuladas sin pérdida de d
 ### Notes
 
 Proyecto aún sin implementación de código.
+
+---
+
+## 2026-12-02 — Versión web/PWA "Cabina en navegador" (rama `feat/pwa-navegador`)
+
+> Sección agregada por la rama de la PWA al final para no chocar con la bitácora de arriba; al
+> fusionar puede subirse junto a la entrada del mismo día.
+
+Rama `feat/pwa-navegador` (worktree `D:\MIS PROYECTOS\mh-photo-booth-pwa`) rebasada sobre
+`feat/rebuild-evento-5dic` en `cb16847`. DEC-028. Runbook en `docs/PWA.md`.
+
+- **S1** — andamiaje: build web del mismo renderer (`vite.pwa.config.ts`), contrato
+  `satisfies PhotoBoothApi` con respaldo `NO_DISPONIBLE_WEB`, cerca de imports, `vercel.json` con
+  proxy `/api` y cabeceras de seguridad.
+- **S2** — IndexedDB (`idb`) y namespaces de configuración: app, settings (con el `SettingsService`
+  real), storage, db, license, camera, branding, events, templates (zip compatible), qr.
+- **S3** — captura → composición → guardado → impresión (iframe + `print()`) → historial, con
+  escrituras atómicas en transacciones estrictas.
+- **S4** — publicación de folios por el proxy con cola primero y reintentos automáticos; exportar e
+  importar eventos compatibles con el escritorio (zip-slip, CRC, 600 MB por archivo);
+  `diagnostics.export`.
+- **S5** — PWA instalable sin internet (service worker, manifest, íconos, escaneo de secretos), Modo
+  evento con la pantalla del público en popup, Diagnóstico web y plantillas de impresión.
+- **S6** — `videos.*` (grabar, importar MP4/WEBM/MOV hasta 500 MB, listar, borrar, reproducir por
+  `blob:`) y `videoTemplates.*` como puertos de `VideoService`/`VideoTemplateService`, con paridad
+  contra los handlers reales; `remote.*` al día con DEC-022 (sin servidor: getInfo en forma detenida,
+  `ack`/`setPresence`/`publishVideoState`/`notice` aceptados como con el remoto apagado, con las mismas
+  validaciones `REMOTE_BAD_PAYLOAD` de escritorio); "Sin internet: el video quedó en cola y se subirá
+  solo." en el aviso **y** en la fila de la cola; `NOT_YET` final = `remote.start/stop` +
+  `storage.pickDataRoot/setDataRoot`; `docs/PWA.md` y secciones añadidas a los docs vivos.
+- **S6 (revisión)** — rebase final sobre `cb16847` (trae `a6cecd1`: botón «Reintentar» deshabilitado
+  mientras corre). `WebPrintService.retry` reutiliza el reintento en curso del mismo trabajo, como
+  `PrintService.retry` de escritorio: un doble clic o un segundo llamador ya no abre dos marcos de
+  impresión (con `--kiosk-printing` eran dos hojas).
+- Gates: escritorio `typecheck`/`lint`/49 archivos · 482 pruebas/`build` en 0; web
+  `typecheck:pwa`/`test:pwa` (43 archivos · 440 specs)/`build:pwa` en 0. Sin cambios en `src/main`, `src/preload`,
+  `src/renderer`, `src/shared` ni `website/`.
+- **No desplegada:** el proyecto Vercel `mh-photo-booth-pwa` se crea y despliega solo con la
+  aprobación del owner (comandos en `docs/PWA.md` §7). Tag previsto: `pwa-v1.0.0`.

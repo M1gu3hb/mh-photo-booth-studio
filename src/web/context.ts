@@ -12,6 +12,7 @@ import { WebPrintTemplatesService } from './services/printTemplatesService';
 import { WebQrService } from './services/qrService';
 import { WebSessionsService } from './services/sessionsService';
 import { WebTemplatesService } from './services/templatesService';
+import { WebVideosService, WebVideoTemplatesService } from './services/videosService';
 import { WebRetryRunner } from './web/retryRun';
 import { WebUploadQueue, type UploadQueueDeps } from './web/uploadQueue';
 
@@ -26,6 +27,8 @@ export interface WebContext {
   sessions: WebSessionsService;
   print: WebPrintService;
   printTemplates: WebPrintTemplatesService;
+  videos: WebVideosService;
+  videoTemplates: WebVideoTemplatesService;
   /** Folio website publishing (the desktop WebService) and its queue. */
   web: WebUploadQueue;
   webRetry: WebRetryRunner;
@@ -70,6 +73,8 @@ export async function createWebContext(db: WebDb): Promise<WebContext> {
     sessions: new WebSessionsService(db),
     print: new WebPrintService(db, settings),
     printTemplates: new WebPrintTemplatesService(db),
+    videos: new WebVideosService(db),
+    videoTemplates: new WebVideoTemplatesService(db),
     ...webPublishing(db, kv)
   };
 }

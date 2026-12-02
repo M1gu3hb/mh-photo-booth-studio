@@ -6,8 +6,8 @@ import { failureKind, WebUploadError } from '../web/folioClient';
 import { call } from './call';
 import { run } from './run';
 
-/** requireId of web.handlers (module 'app'). */
-function requireId(value: unknown, what: string): string {
+/** requireId of web.handlers (module 'app'), shared with videos.* and videoTemplates.* (same desktop handler file). */
+export function requireId(value: unknown, what: string): string {
   if (typeof value !== 'string' || value.length === 0) {
     throw new AppError({
       code: 'INVALID_ARGUMENT',
@@ -41,6 +41,7 @@ export function webApi(provide: ContextProvider): PhotoBoothApi['web'] {
       ),
     publishSessionFinal: (sessionId, force) =>
       call(provide, 'app', (ctx) => ctx.web.publishSessionFinal(requireId(sessionId, 'sesión'), force === true)),
+    // An offline video already comes back (and is stored in its queue row) as "el video quedó en cola".
     publishVideo: (videoId) => call(provide, 'app', (ctx) => ctx.web.publishVideo(requireId(videoId, 'video'))),
     listUploads: (eventId) => call(provide, 'app', (ctx) => ctx.web.listUploads(requireId(eventId, 'evento'))),
     retryPending: (eventId) => call(provide, 'app', (ctx) => ctx.webRetry.retryPending(requireId(eventId, 'evento'))),

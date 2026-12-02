@@ -144,3 +144,41 @@ contrato hacia ambos.
   `resources/app/node_modules`. La página del teléfono va dentro de `out/main/index.js`.
 - Empaque: ensamblado manual + instalador por usuario (`release/Install.ps1`). Ver
   `docs/RELEASE_PACKAGING.md` y DEC-019/020.
+
+## Web/PWA en el navegador — `src/web/**` (DEC-028)
+
+Build estático del **mismo renderer** para Chrome/Edge ≥ 120, desplegable en un proyecto Vercel
+propio. Runbook: `docs/PWA.md`.
+
+- **Entrada:** `src/web/main.tsx` = `import './install'; import '@renderer/main'`. `install.ts` define
+  `window.photoBooth` (no escribible) antes de que monte la App y arranca sin bloquear: base de datos,
+  service worker, `persist()`, wake lock y el ciclo de reintentos (solo fuera de `#/publico`).
+- **Capa API (`api/`):** `createWebApi()` devuelve un objeto `satisfies PhotoBoothApi`: si
+  `shared/types/api.ts` cambia, `typecheck:pwa` falla hasta implementarlo. `run.ts` es el gemelo de
+  `ipc/handle.ts` (siempre un `Result`); `call`/`callAfter` esperan la base y vacían los ajustes; los
+  métodos con selector de archivos lo abren **antes del primer `await`** (activación del clic).
+  `NOT_YET` (fijado por `contract.spec.ts`) solo contiene `remote.start/stop` y
+  `storage.pickDataRoot/setDataRoot`.
+- **Almacenamiento (`db/`, `files/`):** IndexedDB `mh-photo-booth-web` v1 (`idb`) con un store por
+  tabla de escritorio y `files` (Blob por ruta relativa del data root). Las escrituras compuestas
+  (foto, composición, hoja + trabajo de impresión, video, descarte, importación) arman los Blobs
+  primero y escriben filas + archivos en **una** transacción `durability: 'strict'`.
+  `KvSettings` alimenta al `SettingsService` real del escritorio.
+- **Servicios (`services/`, `print/`, `web/`, `zip/`):** puertos de EventService, TemplateService,
+  SessionService, PrintService (iframe oculto + `print()`), PrintTemplateService, VideoService,
+  VideoTemplateService, WebService (cola primero + reintentos con Web Lock) y BackupService (zip en
+  streaming con `fflate`, compatible en ambos sentidos con el escritorio).
+- **Publicación:** `web/folioClient.ts` solo llama `/api<ruta>` del mismo origen; `vercel.json`
+  reescribe `/api/*` a la web de folios (sin caché). Archivos > 3.5 MB van directo a Blob con
+  `handleUploadUrl` relativo.
+- **Pantallas y vivo (`display/`, `live/`):** la pantalla del público es un popup `#/publico`
+  (segunda pantalla con `window-management`), sincronizado por `BroadcastChannel('pbs-live')`; cola
+  de gestos para pantalla completa; Web Lock `pbs-operator` = una sola ventana de operador.
+- **Shell PWA (`pwa/`, `build/`):** `sw.ts` sin imports (precaché con BUILD_ID, `/api` y otros
+  orígenes nunca se cachean, `SKIP_WAITING` solo por mensaje); `pwaPlugin` genera el manifest con
+  colores de `tokens.css`, la precaché y el escaneo de secretos; aviso de actualización solo en
+  pantallas de administración.
+- **Seguridad:** CSP y cabeceras en `vercel.json` (también en `vite preview`), `envPrefix`
+  `PBS_PUBLIC_`, ningún secreto en el bundle; logs con solo código, módulo y mensaje.
+- **Cerca de imports (`importFence.spec.ts`):** el código web solo alcanza `@shared`, `@renderer`,
+  paquetes de navegador y los archivos de `src/main` permitidos.

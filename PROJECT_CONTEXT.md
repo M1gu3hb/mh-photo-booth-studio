@@ -297,3 +297,31 @@ zoom + espejo, mismo `object-fit`).
 DEC-022 el 2026-12-02 (la APK ya no es necesaria).
 
 **Historial anterior** (Fases 11–23, A, web de folios, videos, Modo doble): ver `docs/CHANGELOG.md`.
+
+---
+
+## 16. Versión web / PWA (rama `feat/pwa-navegador`, 2026-12-02)
+
+> Sección agregada por la rama de la PWA (solo se añade; no cambia las secciones de arriba).
+
+- **Qué:** la misma UI de la cabina en el navegador, instalable como PWA, para operar el sábado
+  5-dic sin la laptop de siempre. **Electron sigue siendo el producto principal** (DEC-028).
+- **Dónde:** worktree `D:\MIS PROYECTOS\mh-photo-booth-pwa`, rama `feat/pwa-navegador`, rebasada sobre
+  `feat/rebuild-evento-5dic` (`cb16847`). Código solo en `src/web/**` más configs nuevas en la raíz
+  (`vite.pwa.config.ts`, `vitest.pwa.config.ts`, `tsconfig.pwa*.json`), scripts `dev:pwa`,
+  `build:pwa`, `preview:pwa`, `typecheck:pwa`, `test:pwa` y devDependencies exactas `idb`, `fflate`,
+  `fake-indexeddb`. **Cero cambios** en `src/main`, `src/preload`, `src/renderer`, `src/shared`,
+  configs existentes ni `website/`.
+- **Cómo:** `src/web/install.ts` define `window.photoBooth` sobre IndexedDB + Blobs (mismas formas de
+  `entities.ts` y mismas rutas del data root), reutilizando módulos puros del escritorio
+  (`SettingsService`, `validateTemplate`, `sheetHtml`, `@shared`) tras una cerca de imports. Lo que el
+  navegador no puede hacer responde `NO_DISPONIBLE_WEB` en español (solo `remote.start/stop` y
+  `storage.pickDataRoot/setDataRoot`). Publicación por un proxy `/api` del mismo origen hacia la web de
+  folios, con cola primero y reintento automático; service worker para abrir sin internet.
+- **Estado:** etapas S1–S6 en código (S6: videos, plantillas de video, remoto al día con DEC-022 y
+  docs); gates de escritorio y web verdes. **No desplegada:** el proyecto Vercel `mh-photo-booth-pwa`
+  no existe; crearlo y desplegar necesita la aprobación del owner en el chat.
+- **Runbook, despliegue, diferencias y checklist de ensayo:** `docs/PWA.md`.
+- **Pendiente del owner:** aprobar creación + deploy antes del viernes 18:00 (congelamiento), probar
+  cámara, impresora, clave y publicaciones reales, y el ensayo en la laptop del sábado
+  (`docs/PWA.md` §9).

@@ -67,3 +67,24 @@ y `settings.active_event_id = <eventId>`. Ejemplo en el historial de la sesión 
   `preload/index.ts` ↔ `shared/types/api.ts`.
 - Colores solo por tokens (`src/renderer/styles/tokens.css`); cero hex sueltos.
 - Guardar antes de imprimir; offline-first; adaptadores para hardware; sin PII.
+
+## Versión web/PWA (rama `feat/pwa-navegador`, DEC-028)
+
+- Trabajar solo en el worktree `D:\MIS PROYECTOS\mh-photo-booth-pwa`; nunca tocar `src/main`,
+  `src/preload`, `src/renderer`, `src/shared` ni `website/` desde la rama web.
+- Dependencias: si `npm ci` falla por `better-sqlite3` (Node 24 sin binario), `npm ci --ignore-scripts`.
+- Gates: escritorio `npm run typecheck && npm run lint && npm test && npm run build`; web
+  `npm run typecheck:pwa && npm run test:pwa && npm run build:pwa`.
+- Paridad: los specs `src/web/__tests__/parity.*.spec.ts` capturan los handlers reales con
+  `vi.mock('electron', …)` + `setContext(...)` y comparan código, mensaje y acción con la API web.
+- Mutaciones: romper a propósito cada regla nueva (orden, validación, mensaje) y confirmar que su spec
+  falla; restaurar el archivo.
+- Smoke: `npm run preview:pwa` (puerto 4173) y cámara `mock`. El panel de navegador integrado **bloquea
+  la cámara y no registra service workers**: para modo sin conexión y videos usar Edge aislado
+  (`--headless=new --remote-debugging-port=9333 --user-data-dir=<carpeta temporal>`, y
+  `--use-fake-device-for-media-stream --use-fake-ui-for-media-stream` para una cámara falsa) manejado por
+  DevTools; borrar la carpeta del perfil al terminar.
+- **Nunca publicar en la web real desde pruebas:** los specs simulan `fetch`; las publicaciones reales
+  solo las hace el owner en el ensayo. Sin clave no se envía nada a `/api`.
+- Git en Windows (`core.autocrlf=true`): el árbol de trabajo tiene CRLF; las ediciones por script
+  deben aceptar `\r\n` (o usar la herramienta Edit).

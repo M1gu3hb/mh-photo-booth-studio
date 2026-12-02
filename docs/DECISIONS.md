@@ -727,3 +727,45 @@ Fecha: 2026-12-02
   permanente (originales + fila).
 - "Cancelar sesión" tras un error de captura también pregunta si ya había resultado.
 - Ningún comando remoto ni de la vista pública borra: `retake` en vivo solo abre el diálogo en la PC.
+
+---
+
+## DEC-028 — Web/PWA = implementación en navegador de PhotoBoothApi sobre IndexedDB + proxy del mismo origen; Electron sigue siendo el principal
+
+Fecha: 2026-12-02
+
+### Contexto
+
+El owner quizá no use su laptop el sábado 5-dic y pidió que la cabina corra en un navegador,
+instalable como PWA y desplegada en Vercel. La app de escritorio se estaba reconstruyendo al mismo
+tiempo en `feat/rebuild-evento-5dic`, así que la versión web no podía tocar su código.
+
+### Decisión
+
+- Build estático del **mismo renderer** (`src/renderer`), sin bifurcarlo. `src/web/install.ts` define
+  `window.photoBooth` en el navegador, implementado sobre **IndexedDB** (`idb`) con archivos como Blobs
+  en las mismas rutas del data root y filas con las formas de `src/shared/types/entities.ts`.
+- Se reutilizan los módulos puros del escritorio (`SettingsService`, `validateTemplate`, `sheetHtml`,
+  `@shared`) detrás de una **cerca de imports** con lista permitida; lo demás es un puerto con los
+  mismos textos en español, probado por paridad contra el código real del escritorio.
+- Lo que un navegador no puede hacer responde `NO_DISPONIBLE_WEB` ("Esta función no está disponible en
+  la versión web.") y queda fijado en el contrato: solo `remote.start/stop` (servidor LAN del control
+  remoto) y `storage.pickDataRoot/setDataRoot`.
+- Publicación por un **proxy del mismo origen**: `vercel.json` reenvía `/api/*` a la web de folios
+  congelada; sin CORS y sin cambios en `website/`. Cola primero (la fila se crea antes de tocar la
+  red) y reintento automático en la ventana del operador.
+- Ningún secreto en el bundle ni en variables de Vercel: el operador escribe `UPLOAD_API_KEY` en el
+  dispositivo. Proyecto Vercel **nuevo** (`mh-photo-booth-pwa`); el proyecto `website` no se toca.
+- Impresión con `print()` de un iframe; sin diálogo solo con `--kiosk-printing` en el acceso directo
+  del perfil dedicado. La foto siempre se guarda antes.
+- **Electron sigue siendo el producto principal.** Cambios compartidos de la rama web: solo aditivos en
+  `package.json`/`package-lock.json` y secciones añadidas a estos docs.
+
+### Consecuencias
+
+- Cuando `src/shared/types/api.ts` cambia, `npm run typecheck:pwa` falla hasta que `src/web`
+  implemente el cambio (intencional).
+- Los datos viven solo en el perfil de Chrome del dispositivo: exportar el evento en cada pausa;
+  nunca borrar datos del sitio ni usar incógnito.
+- Diferencias deliberadas con el escritorio y la lista de lo no disponible: `docs/PWA.md` §5 y §8.
+- El control remoto por celular solo existe en el escritorio.

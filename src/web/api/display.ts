@@ -1,3 +1,5 @@
+import { REMOTE_DEFAULT_PORT } from '@shared/constants/remote';
+import { AppError } from '@shared/errors/appError';
 import type { PhotoBoothApi } from '@shared/types/api';
 import type { RemoteConnectionInfo } from '@shared/types/remote';
 import { isSecondaryOperator } from '../display/operatorLock';
@@ -13,19 +15,42 @@ import { run } from './run';
 
 export const REMOTE_MESSAGE = 'El control remoto por celular solo está en la app de escritorio.';
 
-/** REMOTE_DEFAULT_PORT of src/main/services/remote/RemoteBridge.ts (a Node module the browser cannot import). */
-const REMOTE_DEFAULT_PORT = 41890;
-
-/** What the desktop RemoteBridge.getInfo answers while the LAN server is stopped. */
+/**
+ * What the desktop RemoteBridge.getInfo answers while the LAN server is stopped
+ * (a browser sees no LAN addresses, so those lists are empty).
+ */
 export const REMOTE_STOPPED: RemoteConnectionInfo = {
   running: false,
   port: REMOTE_DEFAULT_PORT,
   pin: null,
   addresses: [],
+  endpoints: [],
   primaryUrl: null,
   qrDataUrl: null,
-  clients: 0
+  clients: 0,
+  failedAttempts10min: 0,
+  lockedAddresses: 0
 };
+
+/** isCommandId of src/main/services/remote/protocol.ts (that file is not on the import fence's allow-list). */
+const COMMAND_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+
+/** isPlainObject of the same file: toVideoState refuses anything else (REMOTE_BAD_PAYLOAD). */
+const isPlainObject = (value: unknown): boolean => typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** badPayload of src/main/ipc/remote.handlers.ts. */
+function badPayload(channel: string): AppError {
+  return new AppError({
+    code: 'REMOTE_BAD_PAYLOAD',
+    message: `Invalid payload on ${channel}`,
+    userMessage: 'El control remoto recibió datos no válidos.',
+    action: 'Vuelve a abrir la pantalla. Si continúa, reinicia la app.',
+    module: 'remote',
+    severity: 'low'
+  });
+}
+
+const accepted = { ok: true } as const;
 
 export function displayApi(): PhotoBoothApi['display'] {
   return {
@@ -60,12 +85,37 @@ export function liveApi(): PhotoBoothApi['live'] {
   };
 }
 
-/** The phone remote needs a LAN server, which a browser cannot run. */
+/**
+ * The phone remote needs a LAN server, which a browser cannot run: start/stop
+ * explain that, and everything else behaves like the desktop with the remote off
+ * (no phone ever connects, so no command or alert arrives; acks, presence, video
+ * state and notices are accepted and dropped). ack, setPresence and publishVideoState
+ * keep the desktop payload checks (the desktop validates the video state even with the
+ * remote off); notice never fails on the desktop either.
+ */
 export function remoteApi(): PhotoBoothApi['remote'] {
   return {
     start: notYetMethod('remote', 'start', REMOTE_MESSAGE),
     stop: notYetMethod('remote', 'stop', REMOTE_MESSAGE),
     getInfo: () => run('remote', () => ({ ...REMOTE_STOPPED })),
-    onInfo: () => () => undefined
+    onInfo: () => () => undefined,
+    onCommand: () => () => undefined,
+    onAlert: () => () => undefined,
+    ack: (id, ok) =>
+      run('remote', () => {
+        if (typeof id !== 'string' || !COMMAND_ID_RE.test(id) || typeof ok !== 'boolean') throw badPayload('remote:ack');
+        return accepted;
+      }),
+    setPresence: (kind, on) =>
+      run('remote', () => {
+        if ((kind !== 'photo' && kind !== 'video') || typeof on !== 'boolean') throw badPayload('remote:setPresence');
+        return accepted;
+      }),
+    publishVideoState: (state) =>
+      run('remote', () => {
+        if (!isPlainObject(state)) throw badPayload('remote:publishVideoState');
+        return accepted;
+      }),
+    notice: () => run('remote', () => accepted)
   };
 }

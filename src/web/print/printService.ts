@@ -75,6 +75,8 @@ export class WebPrintService {
   private readonly db: WebDb;
   private readonly settings: SettingsService;
   private readonly frame: PrintFrameFn;
+  /** In-flight retries by job id (see retry). */
+  private readonly retrying = new Map<string, Promise<PrintJobRecord>>();
   readonly jobs: Repo<'printJobs'>;
 
   constructor(db: WebDb, settings: SettingsService, frame: PrintFrameFn = printFrame) {
@@ -115,8 +117,22 @@ export class WebPrintService {
     return this.dispatch(job, sheet, request.sheetWidth, request.sheetHeight);
   }
 
+  /**
+   * "Reintentar" of a failed job, like the desktop PrintService.retry: a retry
+   * already running for the same job is reused (double-click / a second caller),
+   * so the sheet is never sent to the print frame twice; once it settles
+   * (completed, failed or thrown) the next retry runs again.
+   */
+  retry(jobId: string): Promise<PrintJobRecord> {
+    const running = this.retrying.get(jobId);
+    if (running) return running;
+    const run = this.retryOnce(jobId).finally(() => this.retrying.delete(jobId));
+    this.retrying.set(jobId, run);
+    return run;
+  }
+
   /** Re-reads the stored sheet (and its size) and sends the same job again. */
-  async retry(jobId: string): Promise<PrintJobRecord> {
+  private async retryOnce(jobId: string): Promise<PrintJobRecord> {
     const job = await this.jobs.get(jobId);
     if (!job) throw jobNotFound();
     const sheet = await getBlob(this.db, job.printSheetPath);

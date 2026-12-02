@@ -12,6 +12,9 @@ import { FETCH_TIMEOUT_MS } from '../config';
 /** Shown when a publish is queued because the device has no network at all. */
 export const QUEUED_OFFLINE_MESSAGE = 'Sin internet: la foto quedó en cola y se subirá sola.';
 
+/** The same, for a queued video (stored in its web_uploads row and returned by web.publishVideo). */
+export const QUEUED_VIDEO_OFFLINE_MESSAGE = 'Sin internet: el video quedó en cola y se subirá solo.';
+
 /** How a failed request should be treated by the upload queue. */
 export type UploadFailureKind = 'offline' | 'network' | 'auth' | 'rejected';
 
@@ -43,10 +46,10 @@ export function webError(userMessage: string, action: string, message = userMess
   return new WebUploadError('rejected', userMessage, action, message);
 }
 
-export function offlineError(): WebUploadError {
+export function offlineError(mediaType: 'photo' | 'video' = 'photo'): WebUploadError {
   return new WebUploadError(
     'offline',
-    QUEUED_OFFLINE_MESSAGE,
+    mediaType === 'video' ? QUEUED_VIDEO_OFFLINE_MESSAGE : QUEUED_OFFLINE_MESSAGE,
     'No hace falta hacer nada: se sube al volver la conexión.',
     'web offline'
   );
