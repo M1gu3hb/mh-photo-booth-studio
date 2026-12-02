@@ -4,6 +4,67 @@ Formato recomendado basado en Keep a Changelog. Bitácora de sesiones al inicio;
 
 ---
 
+## 2026-12-02 — Reconstrucción para el evento del sábado 5-dic (rama `feat/rebuild-evento-5dic`)
+
+Base `6e70c20`. Origen: auditoría de solo lectura del 2026-12-01 (IDs en `docs/BUGS_PENDING.md`).
+Gate final: typecheck 0 · lint 0 · **48 archivos / 464 pruebas** (antes 13 / 61). Sin migraciones
+(schema v4) ni dependencias nuevas. **La app instalada todavía no se reconstruyó.**
+
+### `a1e5964` feat(impresion) — impresión directa 4×6 (DEC-023, DEC-024)
+- Un solo camino `printSessionSheet` (`useSessionPrint`) para Imprimir de Sesión, el `print` en vivo
+  (vista pública, botonera, teléfono) y Reimprimir del Historial. Hoja guardada antes de imprimir.
+- Ajustes persistentes (`print_printer_name/method/layout_mode/paper_source`) + tarjeta
+  **Configuración → Impresora** con **hoja de prueba 4×6** (banda gris al borde, guías a 1/2/3/5 mm,
+  marcas de esquina a 4 mm). Canales nuevos `print:getSettings`, `print:setSettings`, `print:printTest`.
+- `resolvePrintPlan`: tira 2×6 → 2 por hoja 4×6, postal → 1; copias = hojas (1..20).
+- Adaptadores `windows`/`pdf` sin URL `data:`: carpeta temporal + `sheet.html` + `loadFile` en ventana
+  oculta endurecida (sin JS, CSP), siempre destruida; valida impresora, `silent`, márgenes `none`,
+  `scaleFactor` 100, `pageSize` solo con "Forzar 4×6", un reintento ante "Invalid printer settings",
+  timeout 120 s = "Impresión sin confirmar". Estado de Windows como aviso. Logs sin rutas absolutas.
+- Candados: el invitado imprime una vez por sesión (`printStatus` en la pública y el teléfono), el
+  toque de fondo no imprime, `e.repeat` ignorado; nunca a impresoras térmicas/virtuales (POS-58,
+  OneNote); Reintentar usa la configurada si la cola original desapareció.
+- Diagnóstico juzga la impresora **configurada**; textos viejos ("La impresión llega en la siguiente
+  etapa", "Impresión lista · image") reemplazados por avisos reales. `ReviewActions` sale de SessionScreen.
+
+### `51d6399` feat(sesion) — fecha local, QR sin cruces, Repetir con confirmación, cola web (DEC-026/027)
+- REN-01: `parseEventDate`/`formatEventDateLong` (día local) en `{event_date}` y Eventos.
+- REN-02/WEB-V01: `publishTracker` + `requestGuard`; `useSessionPublish`, `ReviewWebPanel`.
+- WEB-04/REN-09: reinicio de 20 s desde el QR, tope 135 s subiendo, "Siguiente" del invitado ignorado
+  15 s (`useSlowUpload`), fondo nunca cierra el QR; la pública dice "Subiendo…" o pide al operador.
+- GAP4-03: se publica `final.jpg` (aplanado sobre blanco).
+- REN-04: `RepeatSessionDialog`; el `retake` en vivo solo abre el diálogo; fallo de "Repetir" foto visible.
+- MAIN-04/GAP4-07: registro de subidas en curso, "Reintentar pendientes" seguro (filas reutilizadas,
+  limpieza de medios borrados, alto al primer fallo de red), `web:uploadActivity` en Página web,
+  folio del evento creado una sola vez (precalentado al abrir Sesión).
+
+### `5a27367` feat(camara) — cámara robusta (DEC-025)
+- `lib/camera/health.ts` (estados, congelada/silenciada/terminada, reconexión con espera creciente,
+  timeout 15 s), `frameProbe`, `restartPin`, `dualPick`, `CameraHealth.tsx` (badge, "sin señal",
+  "Reconectar cámara") en Sesión, Videos, Configuración y vista pública.
+- Nunca guarda foto de cámara caída/congelada; cámara por nombre tras cambiar de USB; vista pública con
+  la misma cámara y aviso + Reintentar; Videos 1080p/30 fps con 3 s de margen; Modo doble no
+  reemplaza la cámara guardada. Rotación 90/270 del operador medida (REN-05).
+
+### `c482df4` + `ef2db8a` feat(remoto) — control remoto por página web en la LAN (DEC-022)
+- Página del teléfono servida en `http://IP:41890/` + WebSocket `/ws`, PIN en el fragmento del QR,
+  CSP con hashes, bloqueo por IP, tope de 3 teléfonos, lista blanca de 5 comandos con ritmo y ack de 3 s.
+- Comandos solo a la ventana del operador (`remote:command`, `handleOperator`), en modo manual y
+  automático, si la pantalla está abierta (presencia). Sesión, Modo evento, Videos y Modo doble.
+- Tarjeta de Configuración nueva (QR http, PIN, URL escrita, selector de red, teléfonos, intentos
+  fallidos, "Probar otro puerto"); alerta de PIN incorrectos en cualquier pantalla.
+- "Último invitado" del teléfono nunca muestra el QR de otro; Sesión publica reposo al cerrarse;
+  Grabar espera a que el clip anterior se guarde y salir de Videos grabando guarda el clip.
+
+### Documentación (este commit)
+- PROJECT_CONTEXT, ARCHITECTURE, DATABASE, FILE_MAP, DECISIONS (DEC-022…027 + corrección de DEC-021),
+  BUGS_PENDING (lista real por severidad), NEXT_STEPS, USER_GUIDE, HARDWARE, TESTING_CHECKLIST,
+  RELEASE_PACKAGING, PROMPTS y `website/CONTEXT.md` §6 (formato real del folio). `CLAUDE.md` no se
+  tocó: su línea "Estado actual: 54 tests verdes" queda desactualizada (hoy 464) hasta que el owner la
+  cambie.
+
+---
+
 ## 2026-07-09 — Fix urgente: la vista al público refleja la cámara igual que Sesión
 
 ### Problema (reportado con capturas)

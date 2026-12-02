@@ -2,128 +2,93 @@
 
 ## Objetivo
 
-Garantizar que la app pueda usarse en un evento real sin fallos críticos.
+Garantizar que la app pueda usarse en un evento real sin fallos críticos. Las pruebas automáticas
+(`npm run typecheck && npm run lint && npm test`, hoy 464 pruebas) **no sustituyen** el ensayo físico.
 
 ---
 
-## Checklist general antes de evento
+## Ensayo del sábado 5-dic (con la app INSTALADA nueva y el hardware real)
 
-- [ ] La app abre sin errores.
-- [ ] La app funciona sin internet.
-- [ ] El evento correcto está seleccionado.
-- [ ] La plantilla correcta está seleccionada.
-- [ ] El número de fotos por sesión es correcto.
-- [ ] El número de copias por defecto es correcto.
-- [ ] El QR está activado/desactivado correctamente.
-- [ ] La cámara muestra preview.
-- [ ] La impresora está configurada.
-- [ ] Se hizo prueba de impresión.
-- [ ] Las carpetas de guardado existen.
-- [ ] Hay espacio suficiente en disco.
-- [ ] El operador sabe iniciar, repetir e imprimir.
+Anotar fecha, hora, red y modelo de impresora/teléfonos. **Nunca imprimir a POS-58 ni OneNote.**
 
----
+### A. Antes de empezar
+- [ ] App reconstruida y reinstalada con la app cerrada; Configuración → "Acerca de" muestra la ruta
+      de datos correcta.
+- [ ] Copia del data root a USB hecha (con la app cerrada).
+- [ ] Evento del sábado creado **con internet**; aparece "Folio del evento".
+- [ ] Plantilla real asignada; slots de foto = fotos por sesión (contar a mano).
+- [ ] Si la plantilla usa `{event_date}`: sale **5 de diciembre de 2026** (no el 4).
+- [ ] 2º monitor en "Extender" antes de abrir la app.
 
-## Pruebas de cámara
+### B. Impresora
+- [ ] Driver instalado; Preferencias de Windows: 4×6 sin bordes, papel fotográfico, calidad Foto.
+- [ ] Configuración → Impresora: la inyección de tinta elegida; "Imprimir directo"; Acomodo
+      Automático; Papel "El de Windows".
+- [ ] Hoja de prueba: sin borde blanco, 4 marcas de esquina completas, línea de 5 mm visible.
+- [ ] Diagnóstico → Impresora en OK con el nombre correcto.
+- [ ] Sesión → **Imprimir**: toast verde "Enviado a <impresora> · 1 copia"; sale la hoja; tira 2×6 sale
+      2 por hoja.
+- [ ] Modo automático + vista pública → botón **Imprimir**: imprime **una** vez; un 2º toque no imprime
+      y el operador ve "Esta sesión ya se imprimió". Tocar el fondo no imprime.
+- [ ] Botonera (Enter) en revisión: imprime una vez (con foco en la pública).
+- [ ] **Historial → Reimprimir**: sale otra hoja.
+- [ ] Apagar la impresora y pulsar Imprimir: anotar qué pasa (cola de Windows); vaciar la cola.
+- [ ] Copias del evento = 2 → salen 2 hojas.
 
-- [ ] Listar cámaras disponibles.
-- [ ] Seleccionar cámara.
-- [ ] Ver preview estable durante 5 minutos.
-- [ ] Capturar foto individual.
-- [ ] Capturar sesión de 2 fotos.
-- [ ] Capturar sesión de 3 fotos.
-- [ ] Capturar sesión de 4 fotos.
-- [ ] Repetir foto individual.
-- [ ] Repetir sesión completa.
-- [ ] Manejar cámara desconectada.
-- [ ] Recuperarse al reconectar cámara si es posible.
+### C. Cámara
+- [ ] Preview estable 30 min (Sesión y vista pública con la misma cámara).
+- [ ] Desconectar el USB a mitad de sesión: "Reconectando…", **no** guarda foto congelada; al
+      reconectar, "Reconectar cámara" sigue con la misma cámara.
+- [ ] Rotación/zoom/espejo: la foto guardada = lo que se ve.
 
----
+### D. QR / web (si se publica)
+- [ ] Una publicación real con imagen sintética: QR escaneable, la página abre la foto (`final.jpg`).
+- [ ] Dos invitados seguidos con red lenta: el 2º **nunca** ve el QR del 1º.
+- [ ] "QR al terminar": el reinicio empieza al aparecer el QR; el fondo no lo cierra.
+- [ ] Cronometrar cuánto tarda una publicación en la red del salón.
+- [ ] Al cierre: Página web → "Reintentar pendientes" sin subidas en curso; revisar Historial.
 
-## Pruebas de plantillas
+### E. Control remoto (solo si se usará; Go/No-Go)
+- [ ] Regla de firewall creada por el owner (HARDWARE.md) y sin reglas Block.
+- [ ] Activar → escanear QR con Android y con iPhone: "Conectado" sin teclear el PIN.
+- [ ] Otro teléfono con la URL escrita + PIN: los dos ven el estado.
+- [ ] Modo manual: **Tomar foto** inicia en la PC; el teléfono ve "Foto i de N" y la cuenta regresiva.
+- [ ] Revisión: **Imprimir** muestra el resultado real en el teléfono; **Siguiente** vuelve al inicio;
+      el QR del teléfono coincide con el de la PC.
+- [ ] Lo mismo en modo automático y en Modo evento; Videos/Modo doble: Iniciar/Detener video, REC.
+- [ ] Con la PC en Configuración: "Tomar foto" → "Abre Sesión de fotos en la PC".
+- [ ] Bloquear el teléfono 1 min y volver: reconecta en < 5 s.
+- [ ] 6 PIN erróneos desde un 3er equipo: queda bloqueado y la PC avisa; los demás siguen.
+- [ ] Desactivar: el teléfono dice "Control remoto desactivado en la PC".
+- [ ] 30 min con 10+ sesiones sin desconexiones.
 
-- [ ] Importar plantilla PNG.
-- [ ] Importar plantilla JPG.
-- [ ] Crear slots de 2 fotos.
-- [ ] Crear slots de 3 fotos.
-- [ ] Crear slots de 4 fotos.
-- [ ] Crear slot de QR.
-- [ ] Guardar plantilla.
-- [ ] Cerrar y reabrir app.
-- [ ] Confirmar que plantilla persiste.
-- [ ] Previsualizar con fotos de prueba.
-- [ ] Validar que no se puede usar plantilla incompleta.
-
----
-
-## Pruebas de composición
-
-- [ ] Insertar fotos en slots.
-- [ ] Recortar foto vertical.
-- [ ] Recortar foto horizontal.
-- [ ] Mantener calidad visual.
-- [ ] Generar PNG final.
-- [ ] Generar JPG final.
-- [ ] Generar miniatura.
-- [ ] Insertar QR.
-- [ ] Desactivar QR.
-- [ ] Insertar textos dinámicos si aplica.
-- [ ] Generar 20 resultados seguidos.
+### F. Simulación del evento
+- [ ] 20–30 sesiones seguidas en modo manual con impresión.
+- [ ] Repetir foto y Repetir sesión (antes de imprimir): el diálogo avisa; nada raro en Historial.
+- [ ] Desconectar internet: captura, guardado e impresión siguen.
+- [ ] Reiniciar la app: no se pierde nada.
+- [ ] Copia final del data root a USB.
 
 ---
 
-## Pruebas de impresión
+## Checklist general antes de cualquier evento
 
-- [ ] Seleccionar impresora.
-- [ ] Seleccionar tamaño de papel.
-- [ ] Preview antes de imprimir.
-- [ ] Imprimir 1 copia.
-- [ ] Imprimir 2 copias.
-- [ ] Imprimir varias copias de una sesión.
-- [ ] Imprimir varias sesiones en una hoja.
-- [ ] Reimprimir desde historial.
-- [ ] Manejar impresora desconectada.
-- [ ] Manejar cancelación de impresión.
-- [ ] Confirmar que la sesión queda guardada aunque falle impresión.
+- [ ] La app abre sin errores y funciona sin internet.
+- [ ] Evento, plantilla, fotos por sesión, copias y QR correctos.
+- [ ] La cámara muestra preview; la impresora está configurada y pasó la hoja de prueba.
+- [ ] Hay espacio en disco; respaldo hecho.
+- [ ] El operador sabe iniciar, repetir, imprimir y reimprimir (USER_GUIDE).
 
----
+## Pruebas de plantillas / composición
+- [ ] Importar PNG y JPG; slots de 2/3/4 fotos y de QR; persisten al reabrir.
+- [ ] PNG final, JPG final (zonas transparentes en **blanco**, no negro) y miniatura.
+- [ ] 20 resultados seguidos sin degradar.
 
 ## Pruebas de historial
-
-- [ ] Ver sesiones del evento.
-- [ ] Ver miniaturas.
-- [ ] Abrir resultado final.
-- [ ] Abrir originales.
-- [ ] Reimprimir.
-- [ ] Exportar sesión.
-- [ ] Confirmar orden por fecha/hora.
-- [ ] Reiniciar app y confirmar persistencia.
-
----
-
-## Prueba de evento simulado
-
-Simular operación real:
-
-- [ ] Crear evento.
-- [ ] Seleccionar plantilla.
-- [ ] Hacer 30 sesiones seguidas.
-- [ ] Imprimir algunas sesiones.
-- [ ] Reimprimir 5 sesiones.
-- [ ] Desconectar internet.
-- [ ] Reiniciar app.
-- [ ] Confirmar que no se perdieron datos.
-- [ ] Exportar evento completo.
-
----
+- [ ] Ver sesiones y videos, miniaturas, QR/folio, originales, reimprimir, exportar, orden por fecha,
+      persistencia tras reiniciar.
 
 ## Pruebas de empaque
-
-- [ ] Build exitoso.
-- [ ] Instalador generado.
-- [ ] App portable generada.
-- [ ] Instalar en computadora limpia.
-- [ ] Abrir sin entorno de desarrollo.
-- [ ] Confirmar rutas de datos.
-- [ ] Confirmar permisos de archivos.
-- [ ] Confirmar impresión.
+- [ ] `npm run build` limpio; `out/` copiado a las copias de la app; `node_modules/ws` presente.
+- [ ] Instalar con la app cerrada; abrir sin entorno de desarrollo; versión y ruta de datos correctas.
+- [ ] Smoke: `http://127.0.0.1:41890/health` responde con el remoto activo.

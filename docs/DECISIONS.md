@@ -547,7 +547,183 @@ sin duplicar lógica y arriesgar doble captura del dispositivo.
 ### Consecuencias
 
 - Cero duplicación del flujo de captura; el operador ve en su pantalla lo mismo que el público.
-- Si el dispositivo no permite dos lecturas simultáneas, la pública cae a cámara simulada pero los
-  overlays de estado siguen funcionando.
-- Las plantillas de impresión por evento (DEC-020) alimentan el acomodo de la hoja también en el
-  flujo automático.
+- ~~Si el dispositivo no permite dos lecturas simultáneas, la pública cae a cámara simulada pero los
+  overlays de estado siguen funcionando.~~ (Ya no era cierto: quedaba en negro, GAP4-01; ver la
+  actualización abajo.)
+- ~~Las plantillas de impresión por evento alimentan el acomodo de la hoja también en el flujo
+  automático.~~ **Corrección 2026-12-02:** no es cierto. La impresión rápida, el comando `print` en vivo
+  y Reimprimir usan el resolvedor 4×6 de DEC-023 (auto/1-up/2-up); las plantillas de impresión por
+  evento solo se usan en `/impresion`.
+- **Actualización 2026-12-02:** la pública ya no cae a cámara simulada; abre exactamente la cámara de
+  la sesión y, si falla, muestra aviso + Reintentar (DEC-025). El estado en vivo lleva además
+  `printStatus` y `publishStatus` (DEC-024, DEC-026).
+
+---
+
+## DEC-022 — Control remoto por página web servida por la PC en la LAN (no APK)
+
+Fecha: 2026-12-02
+
+### Contexto
+
+La Fase B dejó un servidor WebSocket (`ws://IP:41890?pin=`) sin cliente: ningún teléfono abre un QR
+`ws://` y la APK (Fase C) no existía. Los comandos solo llegaban en modo automático y por el canal de la
+vista pública. Auditoría: REM-01…REM-15, MAIN-14·v, MAIN-15·v, REN-M3·v.
+
+### Decisión
+
+- La PC sirve una **página móvil** en `http://<ip>:<puerto>/` (HTML/CSS/JS embebidos en el bundle de
+  main, CSP con hashes, sin dependencias nuevas) y un WebSocket en `/ws`. Puerto por defecto **41890**;
+  "Probar otro puerto" usa 41891/42890/43890/39890/45890. No hay APK: no se instala nada.
+- Emparejar: el QR lleva `http://IP:puerto/#pin=NNNNNN`. El PIN va **en el fragmento** (el navegador
+  no lo manda por HTTP) y se envía solo en el mensaje `auth`. PIN nuevo (`crypto`) en cada activación,
+  nunca en logs.
+- Límites (`REMOTE_LIMITS`): `maxPayload` 4096, auth en 5 s (4008), máx. **3 teléfonos** (4009) y 10
+  sockets, 2 sockets sin PIN por IP, 4 comandos/s, heartbeat 15 s, ack del operador en 3 s. Bloqueo por
+  IP: 5 PIN incorrectos → 60 s, luego doble hasta 15 min; 20 fallos en 10 min → alerta en la PC.
+- HTTP: solo GET/HEAD, `Host` validado (IP o localhost en nuestro puerto, contra DNS rebinding),
+  `Origin` validado en el upgrade, sin CORS, `/health` en JSON.
+- **Lista blanca de 5 comandos:** `photo.start`, `photo.print`, `photo.next`, `video.start`,
+  `video.stop`. Nada que borre (`retake` excluido), cambie ajustes, rotación/zoom/espejo o pantallas.
+- Los comandos van por un canal propio **solo a la ventana del operador** (`remote:command`, con ack),
+  funcionan en modo **manual y automático**, y solo si la pantalla dueña está montada (presencia por
+  tipo `photo`/`video`). Si no: "Abre Sesión de fotos en la PC". Al teléfono va un estado reducido
+  (`RemotePhotoState`/`RemoteVideoState`), nunca la clave web ni rutas.
+- `handleOperator()` rechaza `remote:*` desde cualquier ventana que no sea la del operador; PIN, QR y
+  comandos nunca van a la ventana pública.
+- "Último invitado" en el teléfono solo toma el QR de una sesión **terminada** y se vacía al iniciar
+  otra captura, cambiar de evento o reiniciar el servidor (nunca el QR de otro invitado).
+- `powerSaveBlocker('prevent-app-suspension')` mientras el servidor corre; `before-quit` cierra con
+  1001; "Desactivar" cierra con 4010 y libera el puerto.
+
+### Consecuencias
+
+- Tráfico en claro por la LAN (http/ws, sin TLS): riesgo aceptado con PIN + bloqueo + comandos no
+  destructivos. **Usar red propia (router de viaje o hotspot), nunca la Wi-Fi de invitados.**
+- Requiere regla de firewall de Windows para el puerto (HARDWARE.md, la corre el owner como admin).
+- El teléfono imprime una vez por sesión (DEC-024); para reimprimir se usa la PC.
+- La APK (Capacitor) deja de ser necesaria; queda como idea opcional.
+
+---
+
+## DEC-023 — Impresión directa 4×6: un solo camino, ajustes persistentes y adaptador por archivo
+
+Fecha: 2026-12-02
+
+### Contexto
+
+"Imprimir" (Sesión, modo automático, teléfono) y "Reimprimir" solo exportaban un PNG con el método
+`image` fijo y decían "Impresión lista". Windows/PDF cargaban la hoja como URL `data:` de 3-4 MB que
+Electron 33 rechaza (>2 MB) y dejaban una ventana oculta viva. El evento usa una **inyección de tinta
+de fotos con papel 4×6**. Auditoría: MAIN-01, REN-M1, MAIN-02, GAP1-01…GAP1-10, MAIN-16·v.
+
+### Decisión
+
+- **Un solo camino:** Imprimir de Sesión, el comando `print` en vivo (vista pública, botonera,
+  teléfono) y Historial → Reimprimir llaman a `printSessionSheet` (vía `useSessionPrint`). En cada
+  impresión relee los ajustes, mide la imagen final, resuelve el plan, arma la hoja, **la guarda antes
+  de imprimir** (`print:print` → `print_jobs`) y devuelve un aviso honesto.
+- **Ajustes persistentes** en `settings` (clave/valor, sin migración): `print_printer_name`,
+  `print_method` (`windows`|`image`, def. `image`), `print_layout_mode` (`auto`|`1-up`|`2-up`),
+  `print_paper_source` (`driver`|`sheet`, def. `driver`). Tarjeta "Impresora" en Configuración con hoja
+  de prueba 4×6.
+- **Resolvedor puro** (`resolvePrintPlan`): tira = aspecto ≤ 0.5 o ≥ 2 (el aspecto real gana a
+  `format_label`); `auto` → tira 2 por hoja, postal 1 por hoja; orientación que da la celda más grande
+  con el mismo margen/gap que `buildSheet`; papel siempre `4x6`; copias = `clamp(defaultCopies, 1..20)`
+  = **hojas**. Sin impresora → método `image` (guarda PNG en `exports/`).
+- **Adaptadores `windows`/`pdf` sin `data:`:** copian la hoja a una carpeta temporal por trabajo
+  (`sheet.png` + `sheet.html` con `@page` W×H in y margen 0) y la cargan con `loadFile` en una ventana
+  oculta con `contextIsolation`, `sandbox`, sin Node, **sin JavaScript**, sin preload, CSP
+  `default-src 'none'; img-src file:`. La ventana se destruye y la carpeta se borra siempre (`finally`).
+- Windows: valida la impresora con `getPrintersAsync` (`PRINTER_NOT_FOUND`), `silent`, márgenes
+  `none`, `scaleFactor` 100, `landscape:false`; `pageSize` en micras solo con `paperSource='sheet'`;
+  un reintento con tamaño explícito si Chromium dice "Invalid printer settings"; timeout **120 s**
+  (`PRINT_TIMEOUT` = "sin confirmar", revisar la cola antes de reimprimir). PDF: `printToPDF` en
+  pulgadas.
+- Fallos con motivo + acción en `print_jobs.error_*` y en `logs/print.log` (rutas redactadas).
+  Estado de Windows (fuera de línea, sin papel) = solo aviso (`PRINTER_STATUS_WARNING`).
+
+### Consecuencias
+
+- El driver manda el papel (4×6 sin bordes en Preferencias de Windows); "Forzar 4×6 desde la app" es
+  el plan B. Es normal que una inyección sin bordes recorte 1-3 mm por lado.
+- Las plantillas de impresión por evento siguen solo en `/impresion` (REN-07 parcial).
+- Sin verificar en hardware real hasta conectar la impresora.
+
+---
+
+## DEC-024 — Candados de impresión para el evento
+
+Fecha: 2026-12-02
+
+### Decisión
+
+- Un `print` del invitado, la botonera o el teléfono imprime una sesión **como máximo una vez**, sea
+  cual sea el resultado (`livePrint`, ref síncrona + estado). Un toque al fondo de la vista pública
+  nunca imprime; Enter/Espacio imprime una vez en revisión; `e.repeat` se ignora. El operador ve "Esta
+  sesión ya se imprimió". Reimprimir a propósito: botón de la PC o Historial.
+- `LiveSessionState.printStatus` (`idle|printing|sent|saved|failed`) va a la vista pública y al
+  teléfono; la pública oculta Imprimir tras el primer toque.
+- Nunca se mandan fotos a impresoras **virtuales o térmicas** (OneNote/PDF/XPS/Fax, POS/58mm/80mm/
+  recibo/etiqueta…, heurística `classifyPrinter`): cae a imagen con aviso rojo. Elegir una en
+  Configuración cambia el método a "Solo guardar imagen"; la hoja de prueba se rechaza
+  (`PRINTER_NOT_SUITABLE`). Diagnóstico da error con ellas.
+- Reintentar usa la impresora del trabajo mientras Windows la liste; si desapareció, la configurada.
+
+---
+
+## DEC-025 — Salud de cámara: nunca guardar una foto de una cámara caída
+
+Fecha: 2026-12-02
+
+### Decisión
+
+- Reglas puras en `lib/camera/health.ts` aplicadas por `WebcamAdapter` + `useCamera`: estados
+  `idle|starting|live|reconnecting|disconnected|error`; detecta pista terminada, silenciada (3 s de
+  gracia) o congelada (5 s sin cuadro nuevo); reconexión automática con espera creciente; arranque que
+  no responde falla a los 15 s.
+- Antes de capturar exige un cuadro **fresco**; nunca guarda el último cuadro congelado.
+- La cámara guardada se busca por id y, si cambió de puerto USB, por **nombre único**; si falta, usa la
+  predeterminada con aviso y vuelve sola a la elegida al conectarla (solo entre invitados).
+  "Reconectar cámara" a mitad de sesión reabre **la misma** cámara.
+- La vista pública abre exactamente la cámara que toma las fotos (sin respaldo a otra) y muestra aviso +
+  Reintentar si falla. Videos usa la misma lógica (1080p, 30 fps, 3 s de margen ante cortes).
+  Modo doble no reemplaza la cámara guardada por una de reserva.
+
+---
+
+## DEC-026 — Publicación web: QR solo de la sesión en pantalla, JPG y reintento seguro
+
+Fecha: 2026-12-02
+
+### Decisión
+
+- `publishTracker`/`requestGuard`: solo la publicación más reciente de la sesión en pantalla puede
+  poner su QR/folio; iniciar, finalizar o repetir invalida las anteriores (REN-02/WEB-V01).
+- Se publica `final.jpg` (`image/jpeg`, ~7× menos datos), aplanado sobre **blanco** (las zonas
+  transparentes de la plantilla no salen negras). El PNG local no cambia.
+- "QR al terminar": el reinicio de 20 s empieza al mostrar el QR o al fallar; tope de 135 s mientras
+  sube; el "Siguiente" del invitado se ignora los primeros 15 s de subida; un toque al fondo nunca
+  cierra el QR. `LiveSessionState.publishStatus` informa "Subiendo…"/fallo en la pública.
+- `WebService` lleva un registro en memoria de subidas en curso por medio: una segunda publicación se
+  une a la que corre; una forzada la espera. "Reintentar pendientes" solo toma 'failed' y 'pending' de
+  más de 3 min, reutiliza la fila, limpia filas de sesiones/videos borrados, se detiene al primer fallo
+  de conexión y no corre dos veces a la vez. El folio del evento se crea **una sola vez** (se
+  precalienta al abrir Sesión).
+- "Repetir foto" vuelve a publicar forzado con el **mismo folio** (la web deriva el folio del id de
+  sesión); la página puede tardar unos minutos en mostrar la nueva.
+- **No hay reintento automático** de la cola: se reintenta a mano (Página web / revisión / Historial).
+
+---
+
+## DEC-027 — "Repetir sesión" con confirmación; el remoto nunca borra
+
+Fecha: 2026-12-02
+
+### Decisión
+
+- "Repetir sesión" abre `RepeatSessionDialog` y avisa si la sesión ya se imprimió, se guardó como
+  imagen, se publicó (muestra el folio) o sigue subiendo. Al confirmar **sigue borrando** de forma
+  permanente (originales + fila).
+- "Cancelar sesión" tras un error de captura también pregunta si ya había resultado.
+- Ningún comando remoto ni de la vista pública borra: `retake` en vivo solo abre el diálogo en la PC.

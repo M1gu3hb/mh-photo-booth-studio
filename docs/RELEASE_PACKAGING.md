@@ -22,6 +22,38 @@ Instalador Windows para uso más profesional.
 
 ---
 
+## Procedimiento actual (ensamblado manual, DEC-019/020) — vigente 2026-12-02
+
+electron-builder no corre en este entorno; se actualiza la app ya ensamblada en `release/`.
+
+1. **Gate:** `npm run typecheck ; npm run lint ; npm test` (0 errores, todas las pruebas) y
+   `npm run build` (genera `out/`).
+2. **Dependencias runtime:** la rama `feat/rebuild-evento-5dic` **no agregó dependencias**. La página
+   del control remoto va dentro de `out/main/index.js`. Comprobar que existan en
+   `release/MH Photo Booth Studio-win32-x64/resources/app/node_modules/`: `better-sqlite3`, `ws`,
+   `@vercel/blob` (y sus transitivas), `adm-zip`, `image-size`, `qrcode`. Si un día se agrega una dep
+   runtime, copiarla también (copiar solo `out/` ya no basta).
+3. **Copiar `out/`** a `release/MH Photo Booth Studio-win32-x64/resources/app/out` (y a
+   `dist-packager/MH Photo Booth Studio-win32-x64/resources/app/out` si se mantiene esa copia).
+   Verificar que el md5 de `out/main/index.js` sea igual en las copias.
+4. **Regenerar el ZIP** `release/MH-Photo-Booth-Studio-1.0.0-win-x64-Installer.zip`. Antes, copiar el
+   ZIP anterior **fuera de D:** como respaldo.
+5. **Reinstalar con la app CERRADA** (revisar el Administrador de tareas): `release/Instalar.bat`.
+   `Install.ps1` borra `%LOCALAPPDATA%\Programs\MH Photo Booth Studio` sin revisar si corre (GAP4-10).
+   Los datos del usuario no se tocan.
+6. **Smoke de la app instalada:** abre, versión y ruta de datos en "Acerca de"; Configuración →
+   Impresora lista las impresoras; Activar el control remoto y abrir `http://127.0.0.1:41890/health`
+   (JSON) y `http://127.0.0.1:41890/` (página con CSP); desactivar.
+7. **Firewall:** la primera vez que el exe instalado escucha, Windows puede preguntar; la regla
+   explícita para el control remoto está en `docs/HARDWARE.md` (la corre el owner como admin).
+8. Verificaciones headless del código fuente: `PBS_DATA_ROOT` aislado + `PBS_SMOKE_*` (`docs/PROMPTS.md`).
+   **Nunca** sobre el data root real del owner.
+
+> Todas las builds se llaman 1.0.0 (INFRA-11): anotar en CHANGELOG la fecha y el commit de cada
+> reinstalación.
+
+---
+
 ## Versionado
 
 Usar semver:

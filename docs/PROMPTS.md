@@ -19,7 +19,7 @@ docs, bugs, próximo paso).
 ```
 npm run typecheck && npm run lint && npm test && npm run build
 ```
-Esperado: typecheck 0, lint 0, 54 tests (o más), build 0.
+Esperado: typecheck 0, lint 0, 464 pruebas (o más; 48 archivos al 2026-12-02), build 0.
 
 ## Ver el cambio en la app instalada (reconstruir + reinstalar)
 
@@ -27,11 +27,13 @@ La app que abre el owner es el snapshot en `%LOCALAPPDATA%\Programs\MH Photo Boo
 código fuente. Para que un cambio se vea:
 
 1. `npm run build`
-2. Reensamblar el paquete (electron-builder está bloqueado en este entorno, DEC-019/020): copiar
-   `node_modules/electron/dist` + `out/` fresco + deps de producción del proceso main a
-   `release/MH Photo Booth Studio-win32-x64/` (eliminar `default_app.asar`, crear `resources/app/`,
-   renombrar `electron.exe` → `MH Photo Booth Studio.exe`).
-3. `release/Install.ps1` (instala por usuario, sin admin) → abrir desde Menú Inicio/Escritorio.
+2. Actualizar el paquete ya ensamblado (electron-builder está bloqueado aquí, DEC-019/020): copiar
+   `out/` fresco a `release/MH Photo Booth Studio-win32-x64/resources/app/out` y confirmar que las deps
+   runtime (`better-sqlite3`, `ws`, `@vercel/blob`, `adm-zip`, `image-size`, `qrcode`) están en su
+   `node_modules`. Ensamblado desde cero: `node_modules/electron/dist` + `resources/app/` (sin
+   `default_app.asar`) + renombrar `electron.exe` → `MH Photo Booth Studio.exe`.
+3. **Con la app cerrada**, `release/Instalar.bat` (instala por usuario, sin admin). Paso a paso en
+   `docs/RELEASE_PACKAGING.md` §"Procedimiento actual".
 
 > Síntoma típico: "no veo los cambios" = paquete instalado viejo. Solución = reconstruir + reinstalar.
 
@@ -45,7 +47,11 @@ MSYS_NO_PATHCONV=1 PBS_DATA_ROOT="<rootTemporal>" PBS_SMOKE_EXIT=1 \
   PBS_SMOKE_EVAL='document.querySelector(".pb-public")?"OK":"NO"' \
   node_modules/electron/dist/electron.exe . --no-sandbox --disable-gpu
 ```
-- `PBS_DATA_ROOT` aísla un data root (no toca `Documents/PhotoBoothData` del owner).
+- `PBS_DATA_ROOT` aísla un data root (no toca `Documents/PhotoBoothData` del owner). Úsalo **siempre**:
+  el data root real del owner nunca se abre ni se lee desde una sesión de IA.
+- **Impresión en pruebas:** nunca mandar trabajos a POS-58 ni OneNote. Sin la impresora de fotos,
+  prueba el flujo con "Solo guardar imagen" (PNG en `exports/`); la ruta `windows`/`pdf` está cubierta
+  por `test/main/printAdapters.test.ts` (Electron simulado).
 - `MSYS_NO_PATHCONV=1` evita que Git Bash mangle `#/ruta`.
 - Para capturar UI tras un click: en `PBS_SMOKE_EVAL` hacer `.click()` y `await new Promise(r=>setTimeout(r,700))`
   antes de retornar (el harness espera el promise antes de la captura).

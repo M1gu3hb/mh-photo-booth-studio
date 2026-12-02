@@ -62,8 +62,15 @@
 - **Campos clave:** `id`, `event_id` (FK), `session_id?`, `print_sheet_path`, `printer_name?`,
   `paper_size?`, `copies`, `status` (def 'pending'), `error_code?`, `error_message?`, timestamps.
   Migración **002** añadió `method`, `layout`, `orientation`, `sheet_sessions`.
-- **Reglas:** se guarda la hoja antes de imprimir; reimprimir crea un nuevo job.
-- **Archivos:** `PrintService.ts`, `adapters.ts`, `print.handlers.ts`, `PrintScreen.tsx`.
+- **Reglas:** se guarda la hoja antes de imprimir; reimprimir crea un nuevo job. `copies` se acota a
+  1..20 (= hojas). `error_message` guarda motivo + acción en español (sin rutas absolutas).
+  Códigos usados (sin migración, 2026-12-02): `PRINTER_NOT_SELECTED`, `PRINTER_NOT_FOUND`,
+  `PRINT_SEND_FAILED` (incluye el motivo de Chromium), `PRINT_RENDER_FAILED`, `PRINT_TIMEOUT`
+  (status `failed`, estado desconocido: **puede salir igual**), `PRINTER_STATUS_WARNING` (status
+  `completed`: se envió pero Windows reporta un problema). `PRINTER_NOT_SUITABLE` es solo de la hoja
+  de prueba (no crea job). Constantes en `src/shared/constants/print.ts`.
+- **Archivos:** `PrintService.ts`, `adapters.ts`, `print.handlers.ts`, `PrintScreen.tsx`,
+  `renderer/lib/print/sessionPrint.ts`.
 
 ### print_templates (plantillas de impresión — POR EVENTO) — migración 003
 - **Propósito:** cómo se acomodan las tiras del evento en la hoja física.
@@ -80,9 +87,17 @@
   `rotation`, `z_index`. (Sin timestamps → manejada con SQL crudo en el servicio.)
 
 ### settings
-- **Propósito:** clave/valor (incluye `active_event_id`, defaults, branding flags, licencia, y la
-  conexión web: `web_site_url` + `web_api_key` — Fase 17).
+- **Propósito:** clave/valor (incluye `active_event_id`, defaults, branding flags, licencia, cámara
+  `camera_*`, y la conexión web: `web_site_url` + `web_api_key` — Fase 17).
 - **Campos:** `key` (PK), `value`, `updated_at`. Acceso vía `SettingsRepository`/`SettingsService`.
+- **Impresora (2026-12-02, sin migración):** `print_printer_name` (texto, `''` = ninguna),
+  `print_method` (`windows`|`image`, def. `image`), `print_layout_mode` (`auto`|`1-up`|`2-up`, def.
+  `auto`), `print_paper_source` (`driver`|`sheet`, def. `driver`). Constantes
+  `SETTING_KEYS.printPrinterName/printMethod/printLayoutMode/printPaperSource`; defaults
+  `DEFAULT_PRINT_SETTINGS`; `SettingsService.getPrintSettings()/setPrintSettings(patch)` (valores
+  corruptos → defaults; el patch se valida con `parsePrintSettingsPatch`).
+- **No van a la DB:** rotación/zoom/espejo y cámaras de Modo doble (localStorage `pb.*` de la PC);
+  el PIN del control remoto (en memoria, nuevo en cada activación).
 
 ### pose_packs / poses
 - **Propósito:** packs de poses sugeridas por tipo de evento (seed inicial: 7 packs).
@@ -103,7 +118,12 @@
 - **Propósito:** cola/auditoría de publicaciones a la página web (folio + página + estado).
 - **Campos:** id, event_id (FK CASCADE), session_id?, video_id?, media_type (photo/video), folio?, page_url?, media_url?, status (pending/done/failed), error_message?, timestamps.
 - **Reglas:** idempotente por sesión/video (reuse de done salvo force); reintento por evento.
-- **Archivos:** WebService.ts, WebScreen.tsx, SessionScreen.tsx.
+  Desde 2026-12-02: la foto publicada es `final.jpg` (`image/jpeg`); "Reintentar pendientes" solo toma
+  `failed` y `pending` con más de 3 min (`STALE_PENDING_MS`), nunca lo que sube en este proceso, y
+  **reutiliza** la fila más nueva en vez de borrar y crear; si una subida posterior ya quedó `done`,
+  solo borra las `failed` viejas; si la sesión/video ya no existe, borra sus filas (`cleaned`). Una
+  publicación forzada (Repetir foto) borra las `done` superadas. No hay reintento automático.
+- **Archivos:** WebService.ts, uploadQueue.ts, WebScreen.tsx, useSessionPublish.ts.
 
 ### video_templates — migración 004
 - **Propósito:** superposiciones de video (logo/texto) universales; config JSON (coords 0..1, 16:9).

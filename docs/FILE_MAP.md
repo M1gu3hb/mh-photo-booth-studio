@@ -1,80 +1,108 @@
 # FILE_MAP.md
 
-> Mapa **vivo** de archivos/carpetas clave. Formato: ruta — propósito · qué contiene · riesgo al
-> modificar. (~152 archivos en `src/`; aquí los relevantes para continuar.)
+> Mapa **vivo** de archivos/carpetas clave (2026-12-02, rama `feat/rebuild-evento-5dic`). Formato:
+> ruta — propósito · riesgo al modificar. Aquí solo lo relevante para continuar.
 
 ## Raíz / configuración
 - `package.json` — v1.0.0, scripts (`dev/build/typecheck/lint/test/package/rebuild`), deps, config
   `build` de electron-builder. **Riesgo:** no agregar `"type":"module"` (rompe main/preload CJS).
-- `electron.vite.config.ts` — build de main/preload/renderer. **Riesgo:** alias `@renderer`/`@shared`/`@main`.
-- `tsconfig*.json`, `eslint.config.mjs` (flat), `vitest.config.ts` — toolchain.
+- `electron.vite.config.ts` — build de main/preload/renderer. Alias `@renderer`/`@shared`/`@main`.
+- `tsconfig.node.json` (main/preload/shared/tests; **excluye** `test/**/*.dom.test.ts`) y
+  `tsconfig.web.json` (renderer/shared + `*.dom.test.ts`), `eslint.config.mjs`, `vitest.config.ts`.
 - `CLAUDE.md`, `PROJECT_CONTEXT.md` — entrada obligatoria de cada sesión.
-- `release/` — `Install.ps1`/`Uninstall.ps1`/`Instalar.bat`/`LEEME-INSTALACION.txt` + app empaquetada
-  + ZIP. **Riesgo:** `Install.ps1` instala en `%LOCALAPPDATA%\Programs` (per-user, sin admin).
-- `_BUILD_PLAN/` — plan de construcción + `AUDIT_LOG.md` (bitácora de auditorías por fase).
+- `release/` — `Install.ps1`/`Uninstall.ps1`/`Instalar.bat`/`LEEME-INSTALACION.txt` + app ensamblada
+  + ZIP. **Riesgo:** `Install.ps1` borra la instalación sin revisar si la app corre (GAP4-10).
+- `website/` — web de folios (proyecto **aparte**, se despliega solo). No tocar desde aquí salvo docs.
+- `_BUILD_PLAN/` — plan de construcción + `AUDIT_LOG.md`.
 
 ## MAIN — `src/main/`
-- `index.ts` — ciclo de vida + smoke hook (`PBS_SMOKE_*`) + single-instance. **No romper** orden de boot.
-- `bootstrap.ts` — arma servicios + contexto + migraciones con backup. Riesgo alto: punto único de wiring.
+- `index.ts` — ciclo de vida + smoke (`PBS_SMOKE_*`) + single-instance + `before-quit` (apaga remoto)
+  + reset de presencia del remoto. **No romper** orden de boot.
+- `bootstrap.ts` — servicios + contexto + migraciones con backup. Riesgo alto: wiring único.
 - `context.ts` — `AppContext`. Al agregar un servicio, registrarlo aquí + en bootstrap.
-- `window.ts` — ventana principal (webPreferences seguro). 
-- `publicWindow.ts` — ventana pública 2º monitor + `broadcastLive`. **No bajar** la seguridad del webPreferences.
+- `window.ts` — ventana del operador (webPreferences seguro) → `setOperatorWindow`.
+- `operatorWindow.ts` — **nuevo**: identidad de la ventana del operador, `sendToOperator`. Riesgo:
+  todo lo del teléfono depende de que solo el operador lo reciba.
+- `publicWindow.ts` — ventana pública + `broadcastLive`. **No bajar** la seguridad.
 - `appProtocol.ts` — `app://` + CSP. **No volver a `file://`** (BUG-008).
-- `security.ts` — permisos (solo media) + nav-guard. **No abrir** navegación a orígenes externos.
-- `services/storage/StorageService.ts` — data root, `safeWrite` (temp→verify→rename), `removeDir`. Rutas relativas.
-- `services/storage/appConfig.ts` — resuelve data root (override `PBS_DATA_ROOT`, default Documents/PhotoBoothData).
-- `services/database/{betterSqlite,types,migrate}.ts` + `migrations/` + `BaseRepository.ts` + `repositories/` — capa DB.
-- `services/events/EventService.ts` — CRUD eventos, evento activo (`active_event_id`), carpeta por evento.
-- `services/templates/TemplateService.ts` — import/save/duplicate/export/import/**delete** plantillas de foto.
-- `services/printTemplates/PrintTemplateService.ts` — CRUD plantillas de impresión por evento (Fase 13).
-- `services/sessions/SessionService.ts` — start/savePhoto/complete/saveComposition/discard/listForEvent/getFinal/getThumbnail.
-- `services/print/{PrintService,adapters}.ts` — imprimir, listar impresoras, reintentar, jobs; adaptadores.
-- `services/qr/QRService.ts` — QR por evento. `services/diagnostics/DiagnosticsService.ts` — chequeos.
-- `services/backup/BackupService.ts` — export/import evento (.zip, remapeo de ids).
-- `services/web/WebService.ts` — publicación a la web: folio de evento, subir foto/video (folio+QR),
-  cola `web_uploads` con reintento, testConnection. Config en settings (`web_site_url`/`web_api_key`).
-- `services/videos/VideoService.ts` — clips por evento (grabados/importados) en events/event_x/videos/.
-- `services/videos/VideoTemplateService.ts` — plantillas de superposición de video (config JSON).
+- `security.ts` — permisos (solo media) + nav-guard.
+- `services/storage/{StorageService,appConfig}.ts` — data root (`PBS_DATA_ROOT`), `safeWrite`.
+- `services/database/` — driver, `migrate.ts`, `migrations/` (001–004), `BaseRepository`, repos.
+- `services/settings/SettingsService.ts` — ajustes + `getPrintSettings/setPrintSettings`.
+- `services/events|templates|printTemplates|sessions|qr|backup|videos/` — dominio (sin cambios de fondo).
+- `services/print/PrintService.ts` — imprimir (guarda antes), `printTest`, `retry`, jobs, logs.
+- `services/print/adapters.ts` — `image`/`pdf`/`windows`; ventana oculta endurecida + `loadFile`.
+  **Riesgo alto:** probado con Electron simulado (`test/main/printAdapters.test.ts`), no con hardware.
+- `services/print/sheetHtml.ts` — `sheetPageGeometry`, `buildSheetHtml` (HTML estático `@page`).
+- `services/print/errorReason.ts` — error apto para log (redacta rutas).
+- `services/diagnostics/{DiagnosticsService,printerCheck}.ts` — chequeos; impresora contra la configurada.
+- `services/web/WebService.ts` — folio de evento (una sola vez), publicar foto (`final.jpg`)/video,
+  subidas en curso, `retryPending`, `uploadActivity`. `uploadQueue.ts` — selección pura de reintentos.
+- `services/remote/` — control remoto (DEC-022): `index.ts` (wiring, `powerSaveBlocker`),
+  `RemoteBridge.ts` (servidor http + ws), `ClientHub.ts` (sockets, auth, ritmo, ack), `AuthLimiter.ts`
+  (bloqueo por IP), `httpRoutes.ts` (rutas + Host/Origin), `protocol.ts` (mensajes), `guest.ts`
+  ("Último invitado"), `presence.ts`, `dispatch.ts`, `network.ts` (IPs LAN), `phonePage.ts` +
+  `phoneScript.ts` + `phoneStyle.ts` (página del teléfono, CSP con hashes: **si se cambia el
+  script/estilo, el hash se recalcula solo; no meter `innerHTML`, `style=` ni `onclick=`**).
 - `services/logging/logger.ts` — log sin PII.
-- `ipc/handle.ts` — wrapper `Result<T>`. `ipc/index.ts` — registra todos. `ipc/*.handlers.ts` — por área.
-  **Riesgo:** mantener sincronía ipc.ts ↔ handler ↔ preload ↔ api.ts.
+- `ipc/handle.ts` — `handle` + `handleOperator` (solo ventana del operador). `ipc/*.handlers.ts` por
+  área (`print`, `web`, `remote`, `liveDisplay`…). **Riesgo:** sincronía ipc.ts ↔ handler ↔ preload ↔ api.ts.
 
 ## PRELOAD — `src/preload/index.ts`
-- Bridge `window.photoBooth` (`PhotoBoothApi`). **No exponer** Node/ipcRenderer crudo. `live.onState/onCommand`
-  devuelven función de desuscripción.
+- Bridge `window.photoBooth`. Push con desuscripción: `live.onState/onCommand`,
+  `remote.onInfo/onCommand/onAlert`. **No exponer** Node/ipcRenderer crudo.
 
 ## SHARED — `src/shared/`
-- `constants/ipc.ts` — `IPC_CHANNELS` (18 áreas). Contrato canal.
-- `constants/{branding,event,eventTypes,print,settings}.ts` — defaults (Jardines, PAPER_SIZES, SHEET_LAYOUTS[1..12], etc.).
-- `types/*.ts` — contratos. `entities.ts` = filas DB; `api.ts` = superficie IPC; `live.ts` = estado/comandos vista pública.
-- `errors/appError.ts` — `AppError`/`toAppError`.
-- `lib/fit.ts` — `computeDrawRect` (cover/contain/stretch). `lib/sheet.ts` — `computeSheetCells`,
-  `computeStripGrid` (rejilla compacta 8=4×2). `lib/printLayout.ts` — `computePrintCells` (grid/custom/full).
-  **Puras y unit-testeadas — no meter side effects.**
+- `constants/ipc.ts` — `IPC_CHANNELS` (22 áreas, 102 canales). Contrato.
+- `constants/print.ts` — `QUICK_PRINT_PAPER_KEY`, `DEFAULT_PRINT_SETTINGS`, opciones de UI, códigos
+  `PRINT_TIMEOUT`/`PRINTER_STATUS_WARNING`/`PRINTER_NOT_SUITABLE`, `PAPER_SIZES`, `SHEET_LAYOUTS`.
+- `constants/remote.ts` — protocolo v1, puerto 41890, `REMOTE_COMMANDS` (5), `REMOTE_LIMITS`,
+  `REMOTE_CLOSE`, `REMOTE_REASONS`.
+- `constants/settings.ts` — `SETTING_KEYS` (incluye `print_*`).
+- `types/*.ts` — `api` (superficie IPC), `entities` (filas), `live` (`printStatus`, `publishStatus`),
+  `print`, `remote`, `web`…
+- `lib/` — **puras y unit-testeadas, sin side effects:** `fit`, `sheet` (`computeSheetCells`,
+  `computeStripGrid`, `sheetSpacing`), `printLayout`, `printPlan` (`resolvePrintPlan`, `clampCopies`,
+  `normalizePrintSettings`, `parsePrintSettingsPatch`, `chooseRetryPrinter`), `printerKind`
+  (`classifyPrinter`: foto/virtual/térmica), `printerStatus` (bits de Windows → aviso), `livePrint`,
+  `livePublish` (tiempos del QR), `liveState` (estado en vivo), `publishTracker`, `requestGuard`,
+  `eventDate`, `webRetrySummary`.
+- `remote/decide.ts` — `decidePhotoCommand`/`decideVideoCommand`.
 
 ## RENDERER — `src/renderer/`
-- `App.tsx` — Theme→Toast→Events→Router. `routes/router.tsx` — rutas (incl. `/evento`, `/publico` fuera del shell).
-- `screens/` — `Dashboard`, `Events`, `Templates`, `Session`, `Videos` (grabar/importar/publicar,
-  superposición quemada), `History`, `Print`, `Web` (admin de la página: conexión/folio/publicaciones),
-  `Settings`, `Diagnostics`, `Gallery`, `EventMode`, `PublicView`, `Placeholder`. (co-located `*.css`).
-- `components/templates/VideoTemplateEditor.tsx` — editor 16:9 de superposición (logo/texto) de video.
-- `routes/navigation.ts` — `navItemsForEvent`: oculta Sesión/Impresión o Videos según los modos del evento.
-- `components/ui/` — kit skeuomórfico (button/controls/domain/feedback/surface + `Icon.tsx`).
-- `components/templates/TemplateEditor.tsx` — editor de slots de plantilla de foto.
-- `components/print/PrintTemplateEditor.tsx` (+ `printTemplates.css`) — editor de plantilla de impresión (Fase 13).
-- `components/{events,settings,layout}/` — dominio + AppShell/Sidebar/Topbar.
-- `hooks/useCamera.ts` + `lib/camera/` — adaptadores cámara (Webcam/Mock).
-- `lib/composition/{composeSession,buildSheet,loadImage}.ts` — composición canvas (tira + hoja).
-- `state/EventsProvider.tsx` — evento activo. `theme/ThemeProvider.tsx` — branding.
-- `styles/tokens.css` — **tokens de diseño** (único lugar con hex; cero hex sueltos fuera de aquí).
+- `screens/` — `Session` (772 líneas, **al límite**), `Videos` (789, **al límite**), `DualMode`,
+  `PublicView`, `EventMode`, `History`, `Print`, `Web`, `Settings`, `Diagnostics`, `Events`,
+  `Templates`, `Dashboard`, `Gallery`.
+- `components/camera/CameraHealth.tsx` (+ `camera.css`) — badge, "sin señal", "Reconectar cámara".
+- `components/session/` — `ReviewActions` (pie de revisión: Imprimir N hoja(s), Repetir, Siguiente),
+  `ReviewWebPanel` (QR/folio/subida), `RepeatSessionDialog`, `CameraControls`.
+- `components/settings/` — `PrinterSettingsCard` (impresora, método, acomodo, papel, hoja de prueba),
+  `RemoteControlCard` (activar, QR, PIN, URL, red, teléfonos, avisos), `CameraSettingsCard`.
+- `hooks/` — `useCamera` (salud + reconexión), `usePhotoCameraFraming`, `useRotatedVideoStyle`,
+  `useSessionPrint`, `useLivePrint`, `useSessionPublish`, `useSlowUpload`, `useLiveStatePublisher`,
+  `useRemoteCommands`, `useRemoteAlerts`.
+- `lib/camera/` — `WebcamAdapter`, `MockAdapter`, `createAdapter`, `health` (reglas puras),
+  `frameProbe`, `frameCanvas`, `restartPin`, `dualPick`, `rotation`, `types`.
+- `lib/print/` — `sessionPrint` (**el único camino de impresión rápida**), `printOutcome` (avisos),
+  `testSheet` (hoja de prueba 4×6).
+- `lib/remote/` — `remoteCommands`, `remoteCard` (puros). `lib/runGuard.ts` — candado de inicio.
+- `lib/composition/` — `composeSession`, `buildSheet`, `loadImage`.
+- `styles/tokens.css` — **único lugar con hex**.
 
-## TESTS — `test/`
-- `helpers/nodeSqlite.ts` — adaptador `Db` con `node:sqlite` (createRequire). 
-- `main/*.test.ts` — database, eventService, sessionService, printService, printTemplateService, backupService.
-- `shared/*.test.ts` — fit, sheet (grid), printLayout, appError. (54 tests, 11 archivos.)
+## TESTS — `test/` (48 archivos, 464 pruebas)
+- `helpers/nodeSqlite.ts` (Db con `node:sqlite`), `helpers/remoteHarness.ts` (cliente `ws` real).
+- `main/` — DB, servicios, `printService`, `printAdapters` (Electron simulado), `printSettings`,
+  `printerCheck`, `sheetHtml`, `errorReason`, `webUploadQueue`, `handleOperator`, `remote*` (bridge,
+  endurecimiento, protocolo, limitador, página, script, presencia, red, invitado, despacho, keep-awake).
+- `shared/` — `printPlan`, `printerKind`, `printerStatus`, `livePrint`, `livePublish`, `liveState`,
+  `publishTracker`, `eventDate`, `remoteDecide`, `webRetrySummary`, `fit`, `sheet`, `printLayout`…
+- `renderer/` — `cameraHealth`, `cameraPick`, `cameraRotation`, `printOutcome`, `remoteCard`,
+  `remoteCommands`, `runGuard`, `webcamAdapter.dom.test.ts` (pistas simuladas; tipos web).
 
 ## Riesgo al modificar (resumen)
-- **Alto:** `bootstrap.ts`, `appProtocol.ts`, `security.ts`, `ipc/handle.ts`, migraciones aplicadas,
-  `tokens.css`, `package.json` (`type`).
-- **Medio:** servicios, handlers, contrato IPC (4 archivos a la vez), `useCamera`, composición.
-- **Bajo:** pantallas/CSS individuales (pero respetar tokens y estados de UI).
+- **Alto:** `bootstrap.ts`, `appProtocol.ts`, `security.ts`, `ipc/handle.ts`, `operatorWindow.ts`,
+  `print/adapters.ts`, `remote/ClientHub.ts`/`httpRoutes.ts`, migraciones aplicadas, `tokens.css`,
+  `package.json` (`type`).
+- **Medio:** servicios, handlers, contrato IPC (4 archivos), `useCamera`, `sessionPrint`, composición,
+  `LiveSessionState` (lo leen la pública y el teléfono).
+- **Bajo:** pantallas/CSS (respetar tokens y el límite de 800 líneas).

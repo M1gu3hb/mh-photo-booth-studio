@@ -55,9 +55,16 @@ Next API routes + storage de Vercel.
 
 ## 6. Folios
 
-- **Folio de evento:** corto, memorable (ej. `MH-7Q2K`). Uno por evento.
-- **Folio individual:** derivado del de evento + secuencia/hash (ej. `MH-7Q2K-0007`).
-- QR = URL directa a `/f/<folioIndividual>` (o al de evento para el anfitrión).
+- **Folio de evento:** `MH-XXXX` (4 caracteres del alfabeto sin ambiguos, `lib/folio.ts`). Uno por evento.
+- **Folio individual:** `MH-XXXX-<8 caracteres>` = folio del evento + los **primeros 8 caracteres
+  alfanuméricos del UUID** de la sesión o video del software (`clientRef`), en mayúsculas (ej.
+  `MH-7QAK-1A2B3C4D`). **No** es una secuencia tipo `-0007`. Es determinista: volver a subir la misma
+  sesión ("Repetir foto" en el software) reutiliza el mismo folio y sobrescribe su registro (el CDN
+  puede servir la versión vieja unos minutos).
+- **Privacidad (pendiente, WEB-01):** el folio individual **contiene** el del evento; quitando el sufijo
+  se llega a la galería completa. Hasta corregirlo, tratar la galería del evento como compartida.
+- QR = URL directa a `/f/<folioIndividual>` (o al de evento para el anfitrión). El software publica
+  `final.jpg` (`image/jpeg`) desde 2026-12-02.
 
 ## 7. Conexión con el software
 
