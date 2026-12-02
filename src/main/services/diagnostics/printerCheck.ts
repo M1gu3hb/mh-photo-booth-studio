@@ -9,7 +9,8 @@ export interface PrinterCheck {
 
 /**
  * Diagnostics verdict for the CONFIGURED printer (not "any printer exists"):
- * missing / virtual / thermal → error; nothing configured → warn; Windows
+ * virtual / thermal (in any mode) or missing → error; nothing configured or
+ * "Solo guardar imagen" with a photo printer → warn; Windows
  * reports it offline / sin papel / en pausa (`statusWarning`) → warn; an
  * installed photo printer → ok. "ok" only means Windows lists it: a switched-off
  * USB printer can still be listed as ready. Pure, unit tested.
@@ -20,6 +21,12 @@ export function evaluatePrinterCheck(
   statusWarning: string | null = null
 ): PrinterCheck {
   const name = settings.printerName?.trim() || null;
+  // A virtual/thermal printer is wrong in ANY mode: point to the photo printer,
+  // never to "Imprimir directo" (that would send guests to POS-58/OneNote).
+  const unsuitable = name ? printerWarning(name) : null;
+  if (unsuitable) {
+    return { status: 'error', detail: `${unsuitable} Elige la impresora fotográfica en Configuración → Impresora.` };
+  }
   if (settings.method !== 'windows' || !name) {
     return {
       status: 'warn',
@@ -34,8 +41,6 @@ export function evaluatePrinterCheck(
       detail: `No se encuentra "${name}". Revisa que esté encendida, conectada y con su driver instalado.`
     };
   }
-  const warning = printerWarning(name);
-  if (warning) return { status: 'error', detail: warning };
   if (statusWarning) return { status: 'warn', detail: statusWarning };
   const paper =
     settings.paperSource === 'sheet' ? 'papel 4×6 forzado desde la app' : 'papel según Preferencias de Windows';

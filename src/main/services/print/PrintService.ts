@@ -53,6 +53,8 @@ export class PrintService {
   private readonly repos: Repositories;
   private readonly storage: StorageService;
   private readonly deps: PrintDeps;
+  /** In-flight retries by job id (see retry). */
+  private readonly retrying = new Map<string, Promise<PrintJobRecord>>();
 
   constructor(repos: Repositories, storage: StorageService, deps: PrintDeps) {
     this.repos = repos;
@@ -127,7 +129,20 @@ export class PrintService {
     });
   }
 
-  async retry(jobId: string): Promise<PrintJobRecord> {
+  /**
+   * "Reintentar" of a failed job. A retry already running for the same job is
+   * reused (double-click / impatient second click) so the sheet is never sent
+   * twice; once it settles, the next retry runs again.
+   */
+  retry(jobId: string): Promise<PrintJobRecord> {
+    const running = this.retrying.get(jobId);
+    if (running) return running;
+    const run = this.retryOnce(jobId).finally(() => this.retrying.delete(jobId));
+    this.retrying.set(jobId, run);
+    return run;
+  }
+
+  private async retryOnce(jobId: string): Promise<PrintJobRecord> {
     const job = this.repos.printJobs.getById(jobId);
     if (!job) {
       throw new AppError({
@@ -235,7 +250,10 @@ export class PrintService {
     }
   }
 
-  /** See chooseRetryPrinter: keep the job's printer unless Windows no longer lists it. */
+  /**
+   * See chooseRetryPrinter: move to the configured "(Copia N)" queue of the same
+   * printer; otherwise keep the job's printer unless Windows no longer lists it.
+   */
   private async retryPrinter(jobPrinter: string | null): Promise<string | null> {
     const settings = this.settings();
     const configured = settings.method === 'windows' ? settings.printerName : null;

@@ -200,6 +200,42 @@ describe('chooseRetryPrinter', () => {
     expect(chooseRetryPrinter('EPSON L8050 Series', 'POS-58', INSTALLED)).toBe('EPSON L8050 Series');
     expect(chooseRetryPrinter('EPSON L8050 Series', null, INSTALLED)).toBe('EPSON L8050 Series');
   });
+
+  describe('same printer under a "(Copia N)" queue, both still listed by Windows', () => {
+    const BOTH = ['POS-58', 'EPSON L8050 Series', 'EPSON L8050 Series (Copia 1)'];
+
+    it('moves a job from the old queue to the configured "(Copia 1)" queue', () => {
+      expect(chooseRetryPrinter('EPSON L8050 Series', 'EPSON L8050 Series (Copia 1)', BOTH)).toBe(
+        'EPSON L8050 Series (Copia 1)'
+      );
+    });
+
+    it('moves a "(Copia 1)" job back to the configured original queue', () => {
+      expect(chooseRetryPrinter('EPSON L8050 Series (Copia 1)', 'EPSON L8050 Series', BOTH)).toBe(
+        'EPSON L8050 Series'
+      );
+    });
+
+    it('also understands the English "(Copy N)" suffix', () => {
+      const installed = ['EPSON L8050 Series', 'EPSON L8050 Series (Copy 2)'];
+      expect(chooseRetryPrinter('EPSON L8050 Series', 'EPSON L8050 Series (Copy 2)', installed)).toBe(
+        'EPSON L8050 Series (Copy 2)'
+      );
+    });
+
+    it('keeps the job printer when the configured one is a different printer', () => {
+      expect(chooseRetryPrinter('HP-Deskjet', 'EPSON L8050 Series', ['HP-Deskjet', 'EPSON L8050 Series'])).toBe(
+        'HP-Deskjet'
+      );
+    });
+
+    it('never moves to a non-photo or uninstalled "(Copia N)" queue', () => {
+      expect(chooseRetryPrinter('POS-58', 'POS-58 (Copia 1)', ['POS-58', 'POS-58 (Copia 1)'])).toBe('POS-58');
+      expect(chooseRetryPrinter('EPSON L8050 Series', 'EPSON L8050 Series (Copia 2)', BOTH)).toBe(
+        'EPSON L8050 Series'
+      );
+    });
+  });
 });
 
 describe('normalizePrintSettings', () => {

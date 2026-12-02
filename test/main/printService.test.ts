@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, existsSync, readdirSync } from 'node:fs';
+import { mkdtempSync, rmSync, existsSync, readdirSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
@@ -186,6 +186,99 @@ describe('PrintService', () => {
     expect(seen[0]?.printerName).toBe('EPSON L8050 Series (Copia 1)');
     expect(retried.printerName).toBe('EPSON L8050 Series (Copia 1)');
     expect(retried.status).toBe('completed');
+  });
+
+  it('retry moves a failed job to the "(Copia 1)" queue even while Windows still lists the old one', async () => {
+    const failed = await service(failAdapter).print(
+      request(eventId, { method: 'windows', printerName: 'EPSON L8050 Series' })
+    );
+    const seen: AdapterContext[] = [];
+    const spy: PrintAdapter = {
+      method: 'windows',
+      async send(ctx) {
+        seen.push(ctx);
+        return { outputPath: null };
+      }
+    };
+    const svc = new PrintService(repos, storage, {
+      resolveAdapter: () => spy,
+      listSystemPrinters: async () => [
+        { name: 'EPSON L8050 Series', displayName: 'EPSON L8050 Series', isDefault: false },
+        { name: 'EPSON L8050 Series (Copia 1)', displayName: 'EPSON L8050 Series (Copia 1)', isDefault: false }
+      ],
+      getPrintSettings: () => ({
+        ...DEFAULT_PRINT_SETTINGS,
+        method: 'windows',
+        printerName: 'EPSON L8050 Series (Copia 1)'
+      })
+    });
+    const retried = await svc.retry(failed.id);
+    expect(seen[0]?.printerName).toBe('EPSON L8050 Series (Copia 1)');
+    expect(retried.printerName).toBe('EPSON L8050 Series (Copia 1)');
+    expect(retried.status).toBe('completed');
+  });
+
+  it('two concurrent retries of one failed job print it once', async () => {
+    const failed = await service(failAdapter).print(request(eventId, { method: 'windows' }));
+    let sends = 0;
+    const slow: PrintAdapter = {
+      method: 'windows',
+      async send() {
+        sends += 1;
+        await new Promise<void>((resolve) => setTimeout(resolve, 50));
+        return { outputPath: null };
+      }
+    };
+    const svc = service(slow);
+    const [a, b] = await Promise.all([svc.retry(failed.id), svc.retry(failed.id)]);
+    expect(sends).toBe(1);
+    expect(a.status).toBe('completed');
+    expect(b.status).toBe('completed');
+  });
+
+  it('a retry after the previous one settled runs again', async () => {
+    let shouldFail = true;
+    let sends = 0;
+    const flaky: PrintAdapter = {
+      method: 'windows',
+      async send() {
+        sends += 1;
+        if (shouldFail) throw new Error('spooler down');
+        return { outputPath: null };
+      }
+    };
+    const svc = service(flaky);
+    const failed = await svc.print(request(eventId, { method: 'windows' }));
+    const first = await svc.retry(failed.id);
+    expect(first.status).toBe('failed');
+    shouldFail = false;
+    const second = await svc.retry(failed.id);
+    expect(sends).toBe(3);
+    expect(second.status).toBe('completed');
+  });
+
+  it('a retry that throws does not block the next retry of that job', async () => {
+    let shouldFail = true;
+    let sends = 0;
+    const flaky: PrintAdapter = {
+      method: 'windows',
+      async send() {
+        sends += 1;
+        if (shouldFail) throw new Error('spooler down');
+        return { outputPath: null };
+      }
+    };
+    const svc = service(flaky);
+    const failed = await svc.print(request(eventId, { method: 'windows' }));
+    const sheetAbs = storage.toAbsolute(failed.printSheetPath);
+    const hidden = `${sheetAbs}.hidden`;
+    renameSync(sheetAbs, hidden);
+    await expect(svc.retry(failed.id)).rejects.toMatchObject({ code: 'PRINT_SHEET_FAILED' });
+    renameSync(hidden, sheetAbs);
+    shouldFail = false;
+    const retried = await svc.retry(failed.id);
+    expect(retried.status).toBe('completed');
+    expect(sends).toBe(2); // the first print + this retry; the thrown retry never reached the adapter
   });
 
   it('retry keeps the original printer while Windows still lists it', async () => {

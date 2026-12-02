@@ -77,6 +77,9 @@ export function PrintScreen() {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [preview, setPreview] = useState<string | null>(null);
   const [printing, setPrinting] = useState(false);
+  /** Cola jobs with a "Reintentar" in flight (the ref blocks a double-click before re-render). */
+  const retryingRef = useRef(new Set<string>());
+  const [retryingIds, setRetryingIds] = useState<ReadonlySet<string>>(() => new Set());
 
   // Print templates (per event) + universal photo templates for the editor.
   const [templates, setTemplates] = useState<TemplateRecord[]>([]);
@@ -292,9 +295,17 @@ export function PrintScreen() {
   }
 
   async function handleRetry(jobId: string) {
-    const r = await window.photoBooth.print.retry(jobId);
-    notify(r.ok ? describePrintJob(r.data, 'print') : describePrintError(r.error, 'print'));
-    await refreshJobs();
+    if (retryingRef.current.has(jobId)) return;
+    retryingRef.current.add(jobId);
+    setRetryingIds(new Set(retryingRef.current));
+    try {
+      const r = await window.photoBooth.print.retry(jobId);
+      notify(r.ok ? describePrintJob(r.data, 'print') : describePrintError(r.error, 'print'));
+      await refreshJobs();
+    } finally {
+      retryingRef.current.delete(jobId);
+      setRetryingIds(new Set(retryingRef.current));
+    }
   }
 
   if (!activeEvent) {
@@ -515,8 +526,14 @@ export function PrintScreen() {
                       job.errorMessage && <span className="pb-jobs__error">{job.errorMessage}</span>}
                   </div>
                   {job.status === 'failed' && (
-                    <Button size="sm" variant="secondary" icon="retry" onClick={() => void handleRetry(job.id)}>
-                      Reintentar
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      icon="retry"
+                      disabled={retryingIds.has(job.id)}
+                      onClick={() => void handleRetry(job.id)}
+                    >
+                      {retryingIds.has(job.id) ? 'Reintentando…' : 'Reintentar'}
                     </Button>
                   )}
                 </li>

@@ -137,17 +137,36 @@ export function resolvePrintPlan(
   };
 }
 
+/** Windows queue name without the "(Copia N)" / "(Copy N)" suffix it adds per extra USB port. */
+function queueBase(name: string): string {
+  return name.replace(/\s*\((?:Copia|Copy)\s*\d+\)\s*$/i, '').trim();
+}
+
 /**
- * Printer for "Reintentar" of a failed direct-print job: keep the job's printer
- * while Windows still lists it; if it vanished (e.g. reconnected on another USB
- * port → "… (Copia 1)") use the configured printer when it is installed and
- * photo-capable. Otherwise keep the old name (the retry then fails clearly).
+ * Printer for "Reintentar" of a failed direct-print job:
+ *  - the configured printer is the SAME printer under another queue ("… (Copia 1)"
+ *    after a USB port change, or back to the original) → use the configured
+ *    queue, even while Windows still lists the old one (it always does: that is
+ *    why Windows named the new queue "(Copia 1)");
+ *  - otherwise keep the job's printer while Windows still lists it;
+ *  - if it vanished, use the configured printer when it is installed and
+ *    photo-capable. Otherwise keep the old name (the retry then fails clearly).
  */
 export function chooseRetryPrinter(
   jobPrinter: string | null,
   configured: string | null,
   installed: readonly string[]
 ): string | null {
+  if (
+    jobPrinter &&
+    configured &&
+    configured !== jobPrinter &&
+    queueBase(configured) === queueBase(jobPrinter) &&
+    installed.includes(configured) &&
+    classifyPrinter(configured) === 'photo'
+  ) {
+    return configured;
+  }
   if (jobPrinter && installed.includes(jobPrinter)) return jobPrinter;
   if (configured && installed.includes(configured) && classifyPrinter(configured) === 'photo') return configured;
   return jobPrinter;

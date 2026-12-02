@@ -63,6 +63,25 @@ describe('evaluatePrinterCheck', () => {
     expect(evaluatePrinterCheck(direct('POS-58'), THIS_LAPTOP, 'x').status).toBe('error');
   });
 
+  it('a saved thermal printer in image mode is an error that points to the photo printer, not to "Imprimir directo"', () => {
+    const check = evaluatePrinterCheck({ ...DEFAULT_PRINT_SETTINGS, method: 'image', printerName: 'POS-58' }, THIS_LAPTOP);
+    expect(check.status).toBe('error');
+    expect(check.detail).not.toMatch(/Imprimir directo/);
+    expect(check.detail).toMatch(/térmica/);
+    expect(check.detail).toMatch(/impresora fotográfica/);
+  });
+
+  it('a saved virtual printer in image mode is an error that points to the photo printer', () => {
+    const check = evaluatePrinterCheck(
+      { ...DEFAULT_PRINT_SETTINGS, method: 'image', printerName: 'OneNote (Desktop)' },
+      THIS_LAPTOP
+    );
+    expect(check.status).toBe('error');
+    expect(check.detail).not.toMatch(/Imprimir directo/);
+    expect(check.detail).toMatch(/virtual/);
+    expect(check.detail).toMatch(/impresora fotográfica/);
+  });
+
   it('mentions the image-only mode when a printer is saved but the method is image', () => {
     const check = evaluatePrinterCheck({ ...DEFAULT_PRINT_SETTINGS, printerName: 'EPSON L8050 Series' }, EVENT_SETUP);
     expect(check.status).toBe('warn');
