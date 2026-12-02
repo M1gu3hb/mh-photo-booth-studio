@@ -45,6 +45,10 @@ if (!gotLock) {
 
       registerIpcHandlers();
       const mainWindow = createMainWindow();
+      // Closing the operator window quits the whole app (through before-quit),
+      // even while the public window of Modo evento is still open: otherwise a
+      // relaunch only focuses the guest window and the operator has no way back.
+      mainWindow.on('closed', () => app.quit());
       // A reload/crash of the operator renderer unmounts every screen without
       // its cleanup running: phones must stop seeing a stale session (REM-09).
       onOperatorRendererReset(mainWindow.webContents, resetRemotePresence);

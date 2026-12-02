@@ -5,6 +5,7 @@ import { useEvents } from '@renderer/state/EventsProvider';
 import { SessionScreen } from '@renderer/screens/SessionScreen';
 import { VideosScreen } from '@renderer/screens/VideosScreen';
 import { healDualPick } from '@renderer/lib/camera/dualPick';
+import { labelProbeConstraints } from '@renderer/lib/camera/WebcamAdapter';
 import './dual.css';
 
 const LS_PHOTO = 'pb.dual.photoCam';
@@ -56,7 +57,7 @@ export function DualModeScreen() {
     let cancelled = false;
     void (async () => {
       try {
-        const probe = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+        const probe = await navigator.mediaDevices.getUserMedia(labelProbeConstraints());
         probe.getTracks().forEach((t) => t.stop());
         const all = await navigator.mediaDevices.enumerateDevices();
         if (cancelled) return;

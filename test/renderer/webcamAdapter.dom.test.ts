@@ -15,7 +15,9 @@ vi.mock('../../src/renderer/lib/camera/frameCanvas', () => ({
   }))
 }));
 
-import { WebcamAdapter, buildVideoConstraints } from '../../src/renderer/lib/camera/WebcamAdapter';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { WebcamAdapter, buildVideoConstraints, labelProbeConstraints } from '../../src/renderer/lib/camera/WebcamAdapter';
 import { CameraCaptureError } from '../../src/renderer/lib/camera/types';
 import { waitForFreshFrame } from '../../src/renderer/lib/camera/frameProbe';
 import { rotatedFrameCanvas } from '../../src/renderer/lib/camera/frameCanvas';
@@ -222,5 +224,20 @@ describe('buildVideoConstraints', () => {
       height: { ideal: 1080 },
       frameRate: { ideal: 30 }
     });
+  });
+});
+
+describe('labelProbeConstraints (Modo doble)', () => {
+  it('asks for the same ideal 1080p as the panels, so the shared source never opens at 640x480', () => {
+    expect(labelProbeConstraints()).toEqual({
+      video: { width: { ideal: 1920 }, height: { ideal: 1080 } },
+      audio: false
+    });
+  });
+
+  it('DualModeScreen probes labels with labelProbeConstraints, not a bare { video: true }', () => {
+    const source = readFileSync(resolve('src/renderer/screens/DualModeScreen.tsx'), 'utf8');
+    expect(source).not.toMatch(/getUserMedia\(\{\s*video:\s*true/);
+    expect(source).toContain('getUserMedia(labelProbeConstraints())');
   });
 });

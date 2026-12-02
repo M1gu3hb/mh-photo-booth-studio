@@ -32,6 +32,15 @@ export function buildVideoConstraints(deviceId: string | null, idealFrameRate?: 
   return video;
 }
 
+/**
+ * One-time grant that unlocks device labels (Modo doble). It asks for the same
+ * ideal 1080p as the panels: Chromium shares an open source, so a bare
+ * `{ video: true }` probe would open it at 640x480 for the whole visit.
+ */
+export function labelProbeConstraints(): MediaStreamConstraints {
+  return { video: buildVideoConstraints(null), audio: false };
+}
+
 function notFound(): DOMException {
   return new DOMException('La cámara no está conectada.', 'NotFoundError');
 }
