@@ -903,5 +903,10 @@ Rama `feat/pwa-navegador` (worktree `D:\MIS PROYECTOS\mh-photo-booth-pwa`) rebas
 - Gates: escritorio `typecheck`/`lint`/49 archivos · 482 pruebas/`build` en 0; web
   `typecheck:pwa`/`test:pwa` (43 archivos · 440 specs)/`build:pwa` en 0. Sin cambios en `src/main`, `src/preload`,
   `src/renderer`, `src/shared` ni `website/`.
-- **No desplegada:** el proyecto Vercel `mh-photo-booth-pwa` se crea y despliega solo con la
-  aprobación del owner (comandos en `docs/PWA.md` §7). Tag previsto: `pwa-v1.0.0`.
+- **Desplegada el 2026-12-02** (pedido del owner): proyecto Vercel `mh-photo-booth-pwa`
+  (`prj_xziCjxwwzfpApNOOHH4sroiqrmZR`) → https://mh-photo-booth-pwa.vercel.app, commit `386b6d2`,
+  etiqueta `pwa-v1.0.0`, BUILD_ID `386b6d2-20261202T1459Z`.
+- `386b6d2` fix(pwa): en Vercel `/:path*` no cubre `/` y la raíz salía sin CSP/Permissions-Policy/
+  X-Frame-Options; el bloque global usa `/(.*)` (spec `vercelHeaders.spec.ts`, 44 archivos · 443 specs).
+  Verificado en producción: cabeceras en `/`, `sw.js` no-cache, manifest, proxy con clave errónea → 401,
+  `/api/media/NOPE` sin caché, service worker activo y cero violaciones de CSP en Chrome.

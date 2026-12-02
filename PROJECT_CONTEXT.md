@@ -319,9 +319,11 @@ DEC-022 el 2026-12-02 (la APK ya no es necesaria).
   `storage.pickDataRoot/setDataRoot`). Publicación por un proxy `/api` del mismo origen hacia la web de
   folios, con cola primero y reintento automático; service worker para abrir sin internet.
 - **Estado:** etapas S1–S6 en código (S6: videos, plantillas de video, remoto al día con DEC-022 y
-  docs); gates de escritorio y web verdes. **No desplegada:** el proyecto Vercel `mh-photo-booth-pwa`
-  no existe; crearlo y desplegar necesita la aprobación del owner en el chat.
+  docs); gates de escritorio y web verdes. **Desplegada** el 2026-12-02 en
+  **https://mh-photo-booth-pwa.vercel.app** (proyecto `prj_xziCjxwwzfpApNOOHH4sroiqrmZR`, commit
+  `386b6d2`, etiqueta `pwa-v1.0.0`), con cabeceras, proxy y service worker verificados en producción.
 - **Runbook, despliegue, diferencias y checklist de ensayo:** `docs/PWA.md`.
-- **Pendiente del owner:** aprobar creación + deploy antes del viernes 18:00 (congelamiento), probar
-  cámara, impresora, clave y publicaciones reales, y el ensayo en la laptop del sábado
+- **Pendiente del owner:** probar cámara, impresora (acceso directo de Chrome con `--kiosk-printing`),
+  escribir la clave en el equipo, una publicación real y el ensayo en la laptop del sábado; último
+  deploy permitido: viernes 18:00 (congelamiento)
   (`docs/PWA.md` §9).

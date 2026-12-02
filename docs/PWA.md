@@ -13,12 +13,19 @@
   sobre `feat/rebuild-evento-5dic` en `cb16847` (incluye `a6cecd1`: «Reintentar» sin doble impresión,
   y `bfdb2c2`: Modo doble a 1080p). Etapas S1–S6 completas y en commits.
 - **Gates verdes** en el commit de S6: escritorio (`typecheck`, `lint`, 49 archivos / 482 pruebas,
-  `build`) y web (`typecheck:pwa`, 43 archivos / 440 specs, `build:pwa`).
+  `build`) y web (`typecheck:pwa`, 43 archivos / 440 specs, `build:pwa`); tras `386b6d2`, 44 archivos /
+  443 specs.
 - **Antes del congelamiento (viernes 18:00):** si `feat/rebuild-evento-5dic` avanzó, rebasar esta rama
   sobre su punta verde y repetir ambos gates; la PWA reutiliza el renderer y `@shared` de escritorio.
-- **NO desplegada todavía.** El proyecto Vercel `mh-photo-booth-pwa` **no existe**: crearlo y
-  desplegar a producción publica contenido en el equipo del owner y necesita su **aprobación
-  explícita en el chat**. Los comandos están en §7.
+- **Desplegada en producción** el 2026-12-02 (lo pidió el owner: "sube el photo booth en Vercel"):
+  **https://mh-photo-booth-pwa.vercel.app**, proyecto `prj_xziCjxwwzfpApNOOHH4sroiqrmZR`, commit
+  `386b6d2` (etiqueta `pwa-v1.0.0`, BUILD_ID `386b6d2-20261202T1459Z`). Verificado en producción:
+  raíz 200 con CSP, Permissions-Policy, X-Frame-Options y HSTS; `sw.js` `no-cache`; manifest 200;
+  proxy `/api/register-media` con clave errónea → 401 de la web; `/api/media/NOPE` 404 `no-store` sin
+  caché; en Chrome el service worker queda activo, 22 grupos de API y cero violaciones de CSP.
+  `website` sin deploys nuevos.
+- **Arreglo hecho al desplegar (`386b6d2`):** en Vercel `/:path*` no cubre `/`, así que la raíz salía
+  sin cabeceras de seguridad; el bloque global ahora usa `/(.*)` (spec `vercelHeaders.spec.ts`).
 - **Lo que solo el owner puede verificar:** cámara real, impresora real, la clave `UPLOAD_API_KEY`,
   publicaciones reales y el ensayo en la laptop del sábado (§9).
 
@@ -129,8 +136,8 @@ pendientes, más los últimos errores (solo código, módulo y mensaje; nunca no
 ## 7. Desplegar y revertir (solo con aprobación del owner)
 
 - **Vercel:** equipo `mh-astral-systems` (team ID `team_pSE0TmK8p4NCa4co6nf8XTGq`, no es secreto).
-  Proyecto **`mh-photo-booth-pwa`**: project ID **pendiente** (se anota aquí al crearlo; sin Git, sin
-  variables de entorno, framework Other). URL esperada `https://mh-photo-booth-pwa.vercel.app`.
+  Proyecto **`mh-photo-booth-pwa`**: project ID **`prj_xziCjxwwzfpApNOOHH4sroiqrmZR`** (creado el
+  2026-12-02; sin Git, sin variables de entorno, framework Other). URL `https://mh-photo-booth-pwa.vercel.app`.
 - El proyecto **`website`** (`prj_OT43reSp86mq72rwECAdgmbLuHvn`) **nunca se toca**: cero deploys y cero
   cambios de configuración. Su último deploy es del 2026-07-03.
 - CLI fijada: **`vercel@54.18.4`** (`npx vercel@54.18.4 …`). El token es el de `vercel login` del
