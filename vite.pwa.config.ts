@@ -50,13 +50,17 @@ function buildId(): string {
 /** One id per build: the app shows it in Diagnóstico and the service worker names its cache with it. */
 const BUILD_ID = buildId();
 
-/** The global ('/:path*') header block from vercel.json, so `vite preview` serves the production CSP. */
+/**
+ * The global ('/(.*)') header block from vercel.json, so `vite preview` serves the production CSP.
+ * Vercel's '/:path*' does not match the root '/', so the global block must use '/(.*)'.
+ */
+const GLOBAL_HEADER_SOURCE = '/(.*)';
 function productionHeaders(): Record<string, string> {
   const vercel = JSON.parse(readFileSync(resolve(WEB, 'public/vercel.json'), 'utf8')) as {
     headers: VercelHeaderBlock[];
   };
-  const block = vercel.headers.find((entry) => entry.source === '/:path*');
-  if (!block) throw new Error("vercel.json has no global '/:path*' header block");
+  const block = vercel.headers.find((entry) => entry.source === GLOBAL_HEADER_SOURCE);
+  if (!block) throw new Error(`vercel.json has no global '${GLOBAL_HEADER_SOURCE}' header block`);
   return Object.fromEntries(block.headers.map(({ key, value }) => [key, value]));
 }
 
