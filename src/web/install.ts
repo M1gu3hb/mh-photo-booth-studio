@@ -1,4 +1,5 @@
 import { createWebApi } from './api/createWebApi';
+import { webContext } from './context';
 
 /**
  * Installs the browser implementation of the preload bridge. main.tsx imports
@@ -12,3 +13,8 @@ Object.defineProperty(window, 'photoBooth', {
   configurable: false,
   enumerable: true
 });
+
+// Boot tasks start without blocking the first render. Opening IndexedDB (and seeding
+// it on first run) begins now; every API method awaits the same promise, and a
+// failure reaches the screens as the STORAGE_UNAVAILABLE Result.
+void webContext().catch(() => undefined);

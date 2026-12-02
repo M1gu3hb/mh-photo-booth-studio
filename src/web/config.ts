@@ -3,6 +3,9 @@
  * secret: the operator types UPLOAD_API_KEY on the device, it is never bundled.
  */
 
+/** What Configuración/Acerca de show as the "data folder": the browser keeps everything itself. */
+export const DATA_ROOT_LABEL = 'Navegador (almacenamiento de la app)';
+
 /** Public folio website. The PWA calls it only through its same-origin /api proxy. */
 export const FOLIO_SITE_URL = 'https://website-flame-rho-35.vercel.app';
 

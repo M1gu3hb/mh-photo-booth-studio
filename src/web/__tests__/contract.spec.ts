@@ -20,21 +20,13 @@ const SUBSCRIPTIONS: Record<string, readonly string[]> = {
  * as an edit here. At release only remote.* and storage.pickDataRoot/setDataRoot remain.
  */
 const EXPECTED_NOT_YET = [
-  'app.*',
-  'settings.*',
-  'storage.*',
-  'db.*',
-  'events.*',
-  'templates.*',
+  'storage.pickDataRoot',
+  'storage.setDataRoot',
   'printTemplates.*',
   'sessions.*',
-  'camera.*',
-  'qr.*',
   'print.*',
   'history.*',
   'diagnostics.*',
-  'branding.*',
-  'license.*',
   'backup.*',
   'web.*',
   'videos.*',

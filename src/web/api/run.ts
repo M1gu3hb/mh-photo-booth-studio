@@ -1,5 +1,6 @@
 import { toAppError } from '@shared/errors/appError';
 import type { ErrorModule, Result } from '@shared/types/result';
+import { storageError } from '../files/fileStore';
 import { logError, logErrorOnce } from '../logging/ringLog';
 import { NO_DISPONIBLE_WEB } from './unsupported';
 
@@ -14,7 +15,8 @@ export async function run<T>(module: ErrorModule, body: () => T | Promise<T>): P
     const data = await body();
     return { ok: true, data };
   } catch (err) {
-    const payload = toAppError(err, module);
+    // A full browser storage gets its own message and action instead of "error inesperado".
+    const payload = toAppError(storageError(err) ?? err, module);
     if (payload.code === NO_DISPONIBLE_WEB) logErrorOnce(payload);
     else logError(payload);
     return { ok: false, error: payload };

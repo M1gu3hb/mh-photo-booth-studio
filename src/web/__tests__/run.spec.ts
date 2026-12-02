@@ -47,6 +47,24 @@ describe('run (Result wrapper mirroring src/main/ipc/handle.ts)', () => {
     expect(result.error.userMessage).toBe('Ocurrió un error inesperado.');
   });
 
+  it('turns a full browser storage (a strict transaction aborted by QuotaExceededError) into STORAGE_FULL', async () => {
+    const result = await run('template', () => Promise.reject(new DOMException('quota', 'QuotaExceededError')));
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.error).toMatchObject({
+      code: 'STORAGE_FULL',
+      userMessage: 'El almacenamiento del navegador está lleno.',
+      action: 'Exporta y archiva eventos anteriores o libera espacio en el disco; luego reintenta.',
+      module: 'storage'
+    });
+    expect(readRingLog().map((entry) => entry.code)).toEqual(['STORAGE_FULL']);
+  });
+
+  it('leaves other DOMExceptions as UNEXPECTED_ERROR', async () => {
+    const result = await run('camera', () => Promise.reject(new DOMException('busy', 'InvalidStateError')));
+    expect(result.ok ? null : result.error.code).toBe('UNEXPECTED_ERROR');
+  });
+
   it('logs only timestamp, code, module and userMessage (no PII from message/details)', async () => {
     await run('app', () => {
       throw new AppError({

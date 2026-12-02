@@ -15,8 +15,31 @@ export interface RingLogEntry {
   userMessage: string;
 }
 
-// In-memory for now; a later stage persists it to the IndexedDB 'logs' store.
+// In memory; logStore.ts mirrors it into the IndexedDB 'logs' store once the database is open.
 const entries: RingLogEntry[] = [];
+
+type RingLogSink = (entry: RingLogEntry) => void;
+let sink: RingLogSink | null = null;
+
+/** Receives every new entry (the persistent 'logs' store); null detaches it. */
+export function setRingLogSink(next: RingLogSink | null): void {
+  sink = next;
+}
+
+/** Whether this page load already merged the persisted entries (cleared with the ring). */
+let hydrated = false;
+
+export function isRingLogHydrated(): boolean {
+  return hydrated;
+}
+
+/** Puts entries persisted by an earlier page load in front of this load's entries (once per load). */
+export function hydrateRingLog(older: readonly RingLogEntry[]): void {
+  if (hydrated) return;
+  hydrated = true;
+  entries.unshift(...older.map((entry) => ({ ...entry })));
+  if (entries.length > RING_LOG_CAPACITY) entries.splice(0, entries.length - RING_LOG_CAPACITY);
+}
 
 /** module:code pairs already logged through logErrorOnce during this page load. */
 const loggedOnce = new Set<string>();
@@ -34,15 +57,17 @@ export function logErrorOnce(payload: AppErrorPayload): void {
 }
 
 export function logError(payload: AppErrorPayload): void {
-  entries.push({
+  const entry: RingLogEntry = {
     timestamp: payload.timestamp,
     code: payload.code,
     module: payload.module,
     userMessage: payload.userMessage
-  });
+  };
+  entries.push(entry);
   if (entries.length > RING_LOG_CAPACITY) {
     entries.splice(0, entries.length - RING_LOG_CAPACITY);
   }
+  sink?.({ ...entry });
 }
 
 /** Oldest-first copy of the ring. */
@@ -53,4 +78,5 @@ export function readRingLog(): readonly RingLogEntry[] {
 export function clearRingLog(): void {
   entries.length = 0;
   loggedOnce.clear();
+  hydrated = false;
 }
