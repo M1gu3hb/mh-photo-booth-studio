@@ -143,12 +143,22 @@ export const IPC_CHANNELS = {
     commandChannel: 'live:command'
   },
   remote: {
-    /** Phone-remote LAN server (Fase B): start/stop + pairing info. */
+    /** Phone-remote LAN server (DEC-022): start/stop + pairing info. Operator window only. */
     start: 'remote:start',
     stop: 'remote:stop',
     getInfo: 'remote:getInfo',
-    /** Push channel (main → renderer) when clients connect/disconnect. */
-    infoChannel: 'remote:info'
+    /** Operator → main: answer to a `remote:command` ({ id, ok, reason? }). */
+    ack: 'remote:ack',
+    /** Operator → main: a photo/video screen mounted (true) or unmounted (false). */
+    setPresence: 'remote:setPresence',
+    /** Operator → main: Videos screen state mirrored on the phones. */
+    publishVideoState: 'remote:publishVideoState',
+    /** Operator → main: result toast mirrored on the phones. */
+    notice: 'remote:notice',
+    /** Push channels (main → operator window ONLY, never the public window). */
+    infoChannel: 'remote:info',
+    commandChannel: 'remote:command',
+    alertChannel: 'remote:alert'
   }
 } as const;
 

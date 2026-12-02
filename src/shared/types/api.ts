@@ -32,7 +32,14 @@ import type { DiagnosticsReport } from '@shared/types/diagnostics';
 import type { BrandingConfig } from '@shared/constants/branding';
 import type { LicenseStatus } from '@shared/types/license';
 import type { LiveSessionState, LiveCommand } from '@shared/types/live';
-import type { RemoteConnectionInfo } from '@shared/types/remote';
+import type {
+  RemoteAlert,
+  RemoteCommandEnvelope,
+  RemoteConnectionInfo,
+  RemoteNoticeTone,
+  RemoteScreenKind,
+  RemoteVideoStateInput
+} from '@shared/types/remote';
 import type {
   WebConfig,
   WebConnectionStatus,
@@ -220,5 +227,20 @@ export interface PhotoBoothApi {
     getInfo: () => Promise<Result<RemoteConnectionInfo>>;
     /** Subscribe to connection/pairing updates. Returns an unsubscribe fn. */
     onInfo: (callback: (info: RemoteConnectionInfo) => void) => () => void;
+    /**
+     * Subscribe to phone commands (operator window, any mode). Answer EVERY
+     * envelope with `ack(envelope.id, ok, reason)` within 3 s. Returns an unsubscribe fn.
+     */
+    onCommand: (callback: (command: RemoteCommandEnvelope) => void) => () => void;
+    /** Answer to a phone command: ok = accepted and running; reason (Spanish) when not. */
+    ack: (id: string, ok: boolean, reason?: string) => Promise<Result<{ ok: true }>>;
+    /** A photo/video screen mounted (true) or unmounted (false); commands need it. */
+    setPresence: (kind: RemoteScreenKind, on: boolean) => Promise<Result<{ ok: true }>>;
+    /** Mirror the Videos screen state (and its last QR) on the phones. */
+    publishVideoState: (state: RemoteVideoStateInput) => Promise<Result<{ ok: true }>>;
+    /** Mirror a result toast (print, video saved/published) on the phones. */
+    notice: (tone: RemoteNoticeTone, text: string) => Promise<Result<{ ok: true }>>;
+    /** Security warnings (e.g. many wrong PINs from the LAN). Returns an unsubscribe fn. */
+    onAlert: (callback: (alert: RemoteAlert) => void) => () => void;
   };
 }

@@ -6,6 +6,9 @@ import { hardenNavigation, configurePermissions } from './security';
 import { registerAppScheme, handleAppProtocol } from './appProtocol';
 import { bootstrap } from './bootstrap';
 import { getContext, hasContext } from './context';
+import { resetRemotePresence, stopRemote } from './services/remote';
+import { onOperatorRendererReset } from './services/remote/presence';
+import { REMOTE_CLOSE } from '@shared/constants/remote';
 
 // Must run before app is ready: registers app:// as a standard, secure scheme.
 registerAppScheme();
@@ -42,6 +45,9 @@ if (!gotLock) {
 
       registerIpcHandlers();
       const mainWindow = createMainWindow();
+      // A reload/crash of the operator renderer unmounts every screen without
+      // its cleanup running: phones must stop seeing a stale session (REM-09).
+      onOperatorRendererReset(mainWindow.webContents, resetRemotePresence);
 
       // Apply the persisted fullscreen-default preference on launch.
       if (hasContext() && getContext().settings.getValues().fullscreenDefault) {
@@ -100,6 +106,11 @@ if (!gotLock) {
       console.error('[main] Failed to start application', err);
       app.quit();
     });
+
+  // Close the phone-remote server (code 1001 to every phone) and free its port.
+  app.on('before-quit', () => {
+    void stopRemote(REMOTE_CLOSE.appQuit);
+  });
 
   app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') {

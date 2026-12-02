@@ -6,7 +6,14 @@ import type { EventInput } from '@shared/types/events';
 import type { TemplateSavePayload } from '@shared/types/templates';
 import type { PrintTemplateCreateInput, PrintTemplateSavePayload } from '@shared/types/printTemplates';
 import type { LiveSessionState, LiveCommand } from '@shared/types/live';
-import type { RemoteConnectionInfo } from '@shared/types/remote';
+import type {
+  RemoteAlert,
+  RemoteCommandEnvelope,
+  RemoteConnectionInfo,
+  RemoteNoticeTone,
+  RemoteScreenKind,
+  RemoteVideoStateInput
+} from '@shared/types/remote';
 import type { WebConfig } from '@shared/types/web';
 import type { VideoTemplateInput } from '@shared/types/videoTemplates';
 import type { CameraConfig } from '@shared/types/camera';
@@ -185,6 +192,24 @@ const api: PhotoBoothApi = {
       const listener = (_event: unknown, info: RemoteConnectionInfo) => callback(info);
       ipcRenderer.on(IPC_CHANNELS.remote.infoChannel, listener);
       return () => ipcRenderer.removeListener(IPC_CHANNELS.remote.infoChannel, listener);
+    },
+    onCommand: (callback: (command: RemoteCommandEnvelope) => void): (() => void) => {
+      const listener = (_event: unknown, command: RemoteCommandEnvelope) => callback(command);
+      ipcRenderer.on(IPC_CHANNELS.remote.commandChannel, listener);
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.remote.commandChannel, listener);
+    },
+    ack: (id: string, ok: boolean, reason?: string) =>
+      ipcRenderer.invoke(IPC_CHANNELS.remote.ack, id, ok, reason),
+    setPresence: (kind: RemoteScreenKind, on: boolean) =>
+      ipcRenderer.invoke(IPC_CHANNELS.remote.setPresence, kind, on),
+    publishVideoState: (state: RemoteVideoStateInput) =>
+      ipcRenderer.invoke(IPC_CHANNELS.remote.publishVideoState, state),
+    notice: (tone: RemoteNoticeTone, text: string) =>
+      ipcRenderer.invoke(IPC_CHANNELS.remote.notice, tone, text),
+    onAlert: (callback: (alert: RemoteAlert) => void): (() => void) => {
+      const listener = (_event: unknown, alert: RemoteAlert) => callback(alert);
+      ipcRenderer.on(IPC_CHANNELS.remote.alertChannel, listener);
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.remote.alertChannel, listener);
     }
   }
 };
