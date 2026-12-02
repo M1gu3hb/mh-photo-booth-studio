@@ -12,6 +12,7 @@ import {
 import { useSettings } from '@renderer/hooks/useSettings';
 import { CameraSettingsCard } from '@renderer/components/settings/CameraSettingsCard';
 import { BrandingCard } from '@renderer/components/settings/BrandingCard';
+import { RemoteControlCard } from '@renderer/components/settings/RemoteControlCard';
 import { AboutCard } from '@renderer/components/settings/AboutCard';
 import { playBeep } from '@renderer/lib/sound';
 import { COUNTDOWN_OPTIONS } from '@shared/constants/settings';
@@ -172,6 +173,7 @@ export function SettingsScreen() {
         )}
       </Card>
 
+      <RemoteControlCard />
       <BrandingCard />
       <AboutCard />
     </div>

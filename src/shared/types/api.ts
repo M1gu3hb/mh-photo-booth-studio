@@ -26,6 +26,7 @@ import type { DiagnosticsReport } from '@shared/types/diagnostics';
 import type { BrandingConfig } from '@shared/constants/branding';
 import type { LicenseStatus } from '@shared/types/license';
 import type { LiveSessionState, LiveCommand } from '@shared/types/live';
+import type { RemoteConnectionInfo } from '@shared/types/remote';
 import type { WebConfig, WebConnectionStatus, WebPublishResult, EventFolioResult } from '@shared/types/web';
 import type { VideoTemplateInput } from '@shared/types/videoTemplates';
 
@@ -191,5 +192,13 @@ export interface PhotoBoothApi {
     onState: (callback: (state: LiveSessionState) => void) => () => void;
     /** Subscribe to public commands (operator window). Returns an unsubscribe fn. */
     onCommand: (callback: (command: LiveCommand) => void) => () => void;
+  };
+  remote: {
+    /** Start the phone-remote LAN server; returns pairing info (IP + PIN + QR). */
+    start: (port?: number) => Promise<Result<RemoteConnectionInfo>>;
+    stop: () => Promise<Result<{ running: false }>>;
+    getInfo: () => Promise<Result<RemoteConnectionInfo>>;
+    /** Subscribe to connection/pairing updates. Returns an unsubscribe fn. */
+    onInfo: (callback: (info: RemoteConnectionInfo) => void) => () => void;
   };
 }

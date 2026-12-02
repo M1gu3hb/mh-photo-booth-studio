@@ -1,5 +1,6 @@
 import type { CameraAdapter, CaptureResult } from './types';
 import { canvasToResult } from './types';
+import { rotatedFrameCanvas } from './rotation';
 
 /** USB / capture-card webcam via getUserMedia. */
 export class WebcamAdapter implements CameraAdapter {
@@ -33,18 +34,16 @@ export class WebcamAdapter implements CameraAdapter {
     this.stream = null;
   }
 
-  async capture(source: HTMLVideoElement | null): Promise<CaptureResult> {
+  async capture(
+    source: HTMLVideoElement | null,
+    rotation = 0,
+    zoom = 1,
+    mirror = false
+  ): Promise<CaptureResult> {
     if (!source || source.videoWidth === 0) {
       throw new Error('La vista previa no está lista.');
     }
-    const width = source.videoWidth;
-    const height = source.videoHeight;
-    const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) throw new Error('No se pudo crear el lienzo de captura.');
-    ctx.drawImage(source, 0, 0, width, height);
-    return canvasToResult(canvas);
+    // rotatedFrameCanvas handles 0/90/180/270 (swaps to portrait for 90/270) + mirror.
+    return canvasToResult(rotatedFrameCanvas(source, rotation, zoom, mirror));
   }
 }

@@ -249,3 +249,58 @@
   word-break: break-all;
   max-width: 60%;
 }
+
+/* ---- Remote control (phone) pairing — Fase B ---- */
+.pb-remote__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  margin: var(--space-3) 0;
+}
+.pb-remote__body {
+  display: flex;
+  align-items: center;
+  gap: var(--space-5);
+  flex-wrap: wrap;
+  padding: var(--space-4);
+  border: 1px solid var(--hairline-gold);
+  border-radius: var(--radius-card);
+  background: var(--felt-panel);
+}
+.pb-remote__qr {
+  width: 180px;
+  height: 180px;
+  border-radius: var(--radius-control);
+  background: var(--paper-white);
+  padding: var(--space-2);
+  flex-shrink: 0;
+}
+.pb-remote__info {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+}
+.pb-remote__info dt {
+  color: var(--cream-dim);
+  font-size: var(--text-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.pb-remote__info dd {
+  margin: 0;
+  color: var(--cream);
+}
+.pb-remote__pin {
+  font-family: var(--font-display);
+  font-size: var(--text-2xl);
+  color: var(--gold-300);
+  letter-spacing: 0.22em;
+}
+.pb-remote__ip {
+  display: inline-block;
+  margin-right: var(--space-3);
+  font-family: var(--font-ui);
+  color: var(--cream);
+}

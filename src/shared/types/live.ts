@@ -18,6 +18,14 @@ export interface LiveSessionState {
   folio: string | null;
   /** Auto mode variant: show the QR screen instead of print/next buttons. */
   qrInsteadOfPrint: boolean;
+  /** Device the photo session is using (dual mode) so the public view mirrors it. */
+  cameraDeviceId: string | null;
+  /** Horizontal-flip (mirror) state of the photo camera, so the public view matches. */
+  mirrored: boolean;
+  /** Camera rotation (0/90/180/270) so the public view matches what's captured. */
+  rotation: number;
+  /** Camera zoom (≥1, center crop) so the public view matches what's captured. */
+  zoom: number;
 }
 
 /** Commands the public window sends back to the operator (auto mode). */

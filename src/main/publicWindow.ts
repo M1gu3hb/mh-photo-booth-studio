@@ -15,6 +15,11 @@ export function rememberLiveState(state: unknown): void {
   lastLiveState = state;
 }
 
+/** The most recent live state (for a phone/window that connects mid-session). */
+export function getLastLiveState(): unknown {
+  return lastLiveState;
+}
+
 export function isPublicOpen(): boolean {
   return publicWindow !== null && !publicWindow.isDestroyed();
 }

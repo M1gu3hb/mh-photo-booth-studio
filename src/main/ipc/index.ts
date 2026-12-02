@@ -10,6 +10,7 @@ import { registerHistoryHandlers } from './history.handlers';
 import { registerBrandingHandlers } from './branding.handlers';
 import { registerLiveDisplayHandlers } from './liveDisplay.handlers';
 import { registerWebHandlers } from './web.handlers';
+import { registerRemoteHandlers } from './remote.handlers';
 
 /**
  * Single entry point that wires every IPC area.
@@ -27,4 +28,5 @@ export function registerIpcHandlers(): void {
   registerBrandingHandlers();
   registerLiveDisplayHandlers();
   registerWebHandlers();
+  registerRemoteHandlers();
 }

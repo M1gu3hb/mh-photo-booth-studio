@@ -8,6 +8,7 @@ import {
   broadcastLive,
   rememberLiveState
 } from '../publicWindow';
+import { getRemoteBridge } from '../services/remote';
 
 /** Public-display window control + the operator↔public live channel (Fase 14). */
 export function registerLiveDisplayHandlers(): void {
@@ -26,6 +27,9 @@ export function registerLiveDisplayHandlers(): void {
   handle(IPC_CHANNELS.live.publishState, 'app', (state: unknown): { ok: true } => {
     rememberLiveState(state as LiveSessionState);
     broadcastLive(IPC_CHANNELS.live.stateChannel, state as LiveSessionState);
+    // Also mirror the live state to any connected phone remotes (Fase B).
+    const bridge = getRemoteBridge();
+    if (bridge.isRunning()) bridge.pushState(state as LiveSessionState);
     return { ok: true };
   });
 

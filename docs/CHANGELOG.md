@@ -4,6 +4,186 @@ Formato recomendado basado en Keep a Changelog. Bitácora de sesiones al inicio;
 
 ---
 
+## 2026-07-09 — Fix urgente: la vista al público refleja la cámara igual que Sesión
+
+### Problema (reportado con capturas)
+La vista al público mostraba la cámara **cruda** (todo el cuadro, con lo de alrededor) mientras el
+operador en Sesión veía la imagen **con zoom y recortada**. El zoom/rotación/espejo no se reflejaban.
+
+### Causa raíz
+1. El operador **no transmitía** `rotation` ni `zoom` en el estado en vivo (solo `mirrored`).
+2. La vista pública usaba `object-fit: contain` (muestra el cuadro completo), mientras el preview del
+   operador usa `object-fit: cover` (llena el recuadro, recorta). Aun con zoom, `contain` se ve distinto.
+
+### Solución
+- `LiveSessionState` ahora lleva `rotation` + `zoom`; `SessionScreen` los transmite (deps del efecto).
+- `PublicViewScreen` usa el **mismo** `useRotatedVideoStyle(rotation, mirror, zoom)` que Sesión, con el
+  **mismo `cover`** (rot 0 → cover; 90/180/270 → contain, igual que el operador) → el invitado ve
+  EXACTAMENTE el encuadre del operador (zoom, recorte, rotación, espejo).
+- `useRotatedVideoStyle` admite un parámetro `fit` (default `cover`, se conserva el preview del operador).
+- **Guía de encuadre** recalculada al `object-fit` real y **sin factor de zoom**: el `scale(z)` de CSS
+  amplía el cuadro por `z` mientras la captura conserva el centro `1/z` → **se cancelan** (la región
+  conservada en pantalla es independiente del zoom). Para `cover`: `guía = slotCrop / displayCrop`;
+  para `contain`: `guía = slotCrop × frameBox`.
+
+### Verificación
+- Gate: typecheck 0 · lint 0 · **61 tests** · build 0.
+- **Verificación adversarial de geometría** (workflow multi-agente): detectó y se corrigió un bug donde
+  la guía multiplicaba por `z` (sobredimensionada con zoom). Casos rot 0/90/180/270 + zoom + espejo +
+  slots verticales/horizontales confirmados.
+- Smoke: la vista pública ahora reporta `object-fit: cover` + `matrix(2,0,0,2,0,0)` (cover + zoom 2×)
+  para rot 0 / zoom 2 → idéntica al operador.
+- **IMPORTANTE:** el cambio en vivo entre ventanas usa el MISMO canal que el contador (que ya funciona),
+  así que basta **cerrar del todo la app y reabrirla** (bloqueo de instancia única: reabrir sin cerrar
+  solo enfoca el proceso viejo).
+
+---
+
+## 2026-07-09 — Fase B (parte 1): Control remoto por teléfono — servidor LAN + Config
+
+### Contexto
+El teléfono como control remoto tipo iVCam: la app corre un servidor **WebSocket sobre la LAN**;
+el teléfono (APK propia, Fase C) se conecta por **IP + PIN** por la misma WiFi (sin internet). Reusa
+el mismo canal en vivo que la vista al público (`publishState`/`sendCommand`).
+
+### Cambios
+- **`RemoteBridge`** (`src/main/services/remote/RemoteBridge.ts`): servidor HTTP (probe de salud) +
+  WebSocket (`ws`) atado a `0.0.0.0:41890`. Auth por PIN de 6 dígitos (query `?pin=` o mensaje `auth`),
+  push de `LiveSessionState` a los teléfonos, y relay de comandos del teléfono a `broadcastLive(commandChannel)`.
+  Detecta IPs LAN (rangos privados primero). Puerto 0 = efímero (para tests).
+- **Singleton + wiring** (`src/main/services/remote/index.ts`): `getRemoteBridge()` conectado a
+  `broadcastLive` + branding (venue) + `getLastLiveState()`. `publishState` ahora también empuja a los
+  teléfonos conectados.
+- **IPC** `remote:start|stop|getInfo` + canal push `remote:info` (preload + `shared/types/api.ts` +
+  `shared/types/remote.ts`). Nuevo `ErrorModule` `'remote'`.
+- **Config del PC:** `RemoteControlCard` en Configuración — activar/desactivar, muestra **IP + PIN +
+  QR de emparejar** (data-URL con `ws://IP:puerto?pin=…`) y el conteo de teléfonos conectados en vivo.
+- **Dependencia** `ws` (0 deps propias). **Empaque:** se copia `node_modules/ws` a las 3 copias de la
+  app (la estrategia de copiar solo `out/` ya no basta al agregar una dep runtime).
+
+### Verificación
+- Gate: typecheck 0 · lint 0 · **61 tests** · build 0.
+- **Test de integración** (`test/main/remoteBridge.test.ts`): un cliente `ws` real se autentica por PIN,
+  recibe `hello`+`state`, un `pushState` le llega, su comando se relaya, y un PIN incorrecto cierra con 4001.
+- **Smoke app instalada**: `remote.start()` → `running:true, PIN, puerto 41890, IP 192.168.1.17` (confirma
+  que `ws` resuelve en la app empacada).
+
+### Pendiente de Fase B/C/D
+- Ampliar el protocolo live a toda la app (modo foto/video/doble bidireccional, start/stop de video, QR de
+  video/doble al teléfono).
+- APK Capacitor (UI con marca, cliente WS, secciones Foto/Video/QR) + compilar/firmar + prueba por WiFi.
+
+---
+
+## 2026-07-09 — Fase A: Toggle espejo por cámara · claridad QR manual · historial verificado
+
+### Cambios (quirúrgicos)
+- **Espejo (voltear) por cámara (item 2):** nuevo toggle **"Espejo: sí/no"** en Sesión de fotos y en
+  Videos. Es un **flip horizontal unificado**: afecta el preview del operador, la **vista al público**
+  y la **salida guardada** (foto y grabación) — "lo que ves es lo que se guarda". **Default OFF**
+  (feed tal cual; la salida guardada por defecto queda idéntica a antes). El operador lo activa por
+  cámara si su fuente entrega la imagen espejada (típico de cámaras frontales/iVCam).
+  - `rotatedFrameCanvas(source, rotation, zoom, mirror)` — `scaleX` lleva mirror+zoom (mismo orden que
+    el preview, así captura = preview).
+  - `CameraAdapter.capture(source, rotation?, zoom?, mirror?)` · `WebcamAdapter` · `useCamera.capture`.
+  - `SessionScreen` / `VideosScreen`: estado `mirror` persistido (`pb.mirror.photo` / `pb.mirror.video`),
+    aplicado por `useRotatedVideoStyle(rotation, mirror, zoom)` y a la grabación vía `mirrorRef`.
+  - `LiveSessionState.mirrored: boolean` (nuevo) → `PublicViewScreen` voltea el `<video>` para coincidir.
+- **QR manual: claridad "Siguiente" (item 1):** en modo **manual** el QR **ya se quedaba** en la vista
+  al público hasta que el operador avanza (el auto-reset de 20 s es solo de modo automático). Se hizo
+  explícito: en review, con QR activo, el botón primario se llama **"Siguiente"** y aparece un aviso
+  "El QR está en la vista al público. Pulsa Siguiente cuando el invitado termine". Sin cambio de lógica.
+- **Historial con QR + modo doble (item 3): ya existía, verificado.** `HistoryScreen` ya muestra
+  timeline fotos+videos con preview y **QR/Folio** por ítem. El **modo doble ya rutea correcto**: las
+  fotos embebidas → `sessions.savePhoto` (entradas de foto) y los videos embebidos → `videos.saveRecorded`
+  (entradas de video). Sin cambios de código.
+
+### Verificación
+- Gate: typecheck 0 · lint 0 · **59 tests** · build 0.
+- Smoke headless (data root aislado): `#/sesion` monta sin crash (hooks de espejo OK); `#/publico`
+  renderiza (stage+video, flip aplicado por estado). El resultado del espejo depende de la cámara real
+  del owner (unos entregan la imagen espejada, otros no): se ajusta con el toggle por cámara.
+
+---
+
+## 2026-07-02 — Fase 23: Vista pública usa la cámara de la sesión de fotos (Modo doble)
+
+### Cambio (quirúrgico)
+- En **Modo doble**, la vista al público abría la **cámara global**, no la asignada a la sesión de
+  fotos → mostraba otra cámara. Ahora el operador **transmite** en el estado en vivo el
+  `cameraDeviceId` de la sesión de fotos y la vista pública lo usa como override de `useCamera`.
+  - `LiveSessionState.cameraDeviceId: string | null` (nuevo campo).
+  - `SessionScreen` publica `cameraDeviceId: cameraOverride?.deviceId ?? null` (null en modo normal →
+    la vista pública cae a la cámara global, igual que antes).
+  - `PublicViewScreen`: `useCamera(true, state.cameraDeviceId ? { deviceId } : null)`.
+- 3 líneas efectivas; no toca la guía de encuadre ni el resto. `useCamera` ya venía preparado para
+  override por deviceId (Fase 20), así que no hay churn.
+
+### Verificación
+- Gate: typecheck 0 · lint 0 · **59 tests** · build 0.
+- Smoke E2E: al transmitir un `cameraDeviceId` real, la vista pública abre **esa** cámara
+  (`video=yes 1264×793`); confirmado también en la **app instalada** (`video=yes`).
+
+---
+
+## 2026-07-02 — Fase 22: Zoom de cámara + rotación sin recorte (imagen completa)
+
+### Cambios realizados
+- **Rotación sin recortar:** al rotar 90/270 ahora se usa `object-fit: contain` (antes `cover`) →
+  se mantiene **toda la visión** de la cámara (con banda lateral en lugar de recorte). La captura de
+  foto (`rotatedFrameCanvas`) y la grabación de video ya conservaban el cuadro completo.
+- **Zoom (1.0×–3.0×)** en **Sesión**, **Videos** y **Modo doble** (independiente por cámara). Slider
+  junto a "Girar cámara". Afecta **vista previa** (transform `scale`) **y salida guardada**: la foto
+  (`rotatedFrameCanvas` con `ctx.scale`) y el video (canvas `ctx.scale`) recortan hacia el centro al
+  hacer zoom. Se recuerda por rol en `localStorage` (`pb.zoom.photo` / `pb.zoom.video`).
+- `useRotatedVideoStyle(rotation, mirror, zoom)`; `rotatedFrameCanvas(source, rotation, zoom)`;
+  `capture(source, rotation, zoom)` en cadena (types/WebcamAdapter/useCamera).
+
+### Cambios quirúrgicos (sin romper nada)
+- Todo scope acotado; `CameraSettingsCard` y demás pantallas intactas. CSS `.pb-zoomctl` con tokens
+  (accent-color var(--gold-500)), sin hex sueltos. Reset de rotación/zoom a default tras pruebas.
+
+### Verificación
+- Gate: typecheck 0 · lint 0 · **59 tests** · build 0.
+- Smoke + capturas: a 270° `objectFit=contain` (imagen completa, sin recorte); slider de zoom visible;
+  preview a tamaño completo (lens 475×357). App **instalada** confirmada: "Girar cámara (0°)" + zoom.
+
+---
+
+## 2026-07-02 — Fase 21: Rotar cámara (orientación) + fix fuga grabador
+
+### Cambios realizados
+- **Rotación de cámara (0/90/180/270):** botón "Girar cámara" en **Sesión**, **Videos** y por tanto en
+  **Modo doble** (cada cámara independiente). Resuelve cámaras virtuales que solo dan horizontal
+  (iVCam): con el teléfono en vertical, girar 90° deja la imagen derecha.
+  - Afecta **la vista previa** (`useRotatedVideoStyle`: mide el contenedor y rota sin recortes) **y el
+    resultado guardado**: la **foto** se captura rotada (`rotatedFrameCanvas`, 90/270 → retrato) y el
+    **video** se graba rotado (canvas con `rotate`, superposición siempre derecha).
+  - La orientación se recuerda por rol en `localStorage` (`pb.rot.photo` / `pb.rot.video`).
+- **Fix (auditoría):** al salir de Videos grabando, ahora se detienen el `MediaRecorder` + el bucle
+  `requestAnimationFrame` (evita fuga de CPU + clip perdido).
+- **Fix (regresión):** el contenedor de rotación (video absoluto) colapsaba el preview de Sesión a un
+  cuadrito. Se dio ancho definido a `.pb-cam` en Sesión/Captura (`.pb-session__preview .pb-cam`,
+  `.pb-capture__stage .pb-cam { width:100% }`) → el preview vuelve a llenar la caja (454×340). Se
+  preservó el espejo del preview (`scaleX(-1)`, param `mirror` en `useRotatedVideoStyle`). Verificado
+  en la app instalada: lens 454×340 + "Girar cámara (0°)".
+
+### Archivos
+- Nuevos: `lib/camera/rotation.ts`, `hooks/useRotatedVideoStyle.ts`.
+- Cambiados: `lib/camera/types.ts` + `WebcamAdapter.ts` (capture con rotación), `hooks/useCamera.ts`,
+  `screens/SessionScreen.tsx`, `screens/VideosScreen.tsx`.
+
+### Verificación
+- Gate: typecheck 0 · lint 0 · **59 tests** · build 0.
+- Smoke: 2 botones "Girar cámara" en Modo doble; al girar, el `<video>` de fotos → `rotate(90deg)`,
+  persistido (`pb.rot.photo=90`); confirmado también en la **app instalada** (`girar=2 dual=true`).
+- iVCam auditado: aparece como cámara del sistema ("e2eSoft iVCam") en todos los selectores.
+
+### Próximo paso
+- Prueba real con iVCam (teléfono) + webcam en Modo doble; girar 90° la cámara del teléfono.
+
+---
+
 ## 2026-07-02 — Fase 20: Modo doble (fotos + videos a la vez) + folios sin colisión
 
 ### Cambios realizados

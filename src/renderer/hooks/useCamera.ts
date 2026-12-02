@@ -19,7 +19,7 @@ interface UseCamera {
   /** Callback ref for the preview <video>; rebinds the stream on each mount. */
   setVideo: (el: HTMLVideoElement | null) => void;
   restart: () => void;
-  capture: () => Promise<CaptureResult>;
+  capture: (rotation?: number, zoom?: number, mirror?: boolean) => Promise<CaptureResult>;
 }
 
 /**
@@ -106,11 +106,14 @@ export function useCamera(active: boolean, override?: CameraOverride | null): Us
     };
   }, [active, config, attempt, bindStream]);
 
-  const capture = useCallback(async (): Promise<CaptureResult> => {
-    const adapter = adapterRef.current;
-    if (!adapter) throw new Error('La cámara no está lista.');
-    return adapter.capture(videoElRef.current);
-  }, []);
+  const capture = useCallback(
+    async (rotation = 0, zoom = 1, mirror = false): Promise<CaptureResult> => {
+      const adapter = adapterRef.current;
+      if (!adapter) throw new Error('La cámara no está lista.');
+      return adapter.capture(videoElRef.current, rotation, zoom, mirror);
+    },
+    []
+  );
 
   const restart = useCallback(() => setAttempt((a) => a + 1), []);
 

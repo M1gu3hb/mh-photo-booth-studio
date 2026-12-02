@@ -19,6 +19,8 @@ import {
 import type { LiveSessionState, LiveCommand } from '@shared/types/live';
 import { useEvents } from '@renderer/state/EventsProvider';
 import { useCamera, type CameraOverride } from '@renderer/hooks/useCamera';
+import { useRotatedVideoStyle } from '@renderer/hooks/useRotatedVideoStyle';
+import { nextRotation, normalizeRotation, normalizeZoom } from '@renderer/lib/camera/rotation';
 import { playBeep, playShutter } from '@renderer/lib/sound';
 import { composeSession, CompositionError } from '@renderer/lib/composition/composeSession';
 import { buildSheet } from '@renderer/lib/composition/buildSheet';
@@ -79,6 +81,39 @@ export function SessionScreen({ embedded = false, cameraOverride = null }: Sessi
   // Fase 17 — web publish state for the current session (folio + QR).
   const [publish, setPublish] = useState<PublishState>(IDLE_PUBLISH);
   const publishForceRef = useRef(false);
+  // Fase 21 — camera rotation (fixes landscape-only virtual cams like iVCam).
+  const [rotation, setRotation] = useState<number>(() =>
+    normalizeRotation(Number(localStorage.getItem('pb.rot.photo')) || 0)
+  );
+  const [zoom, setZoom] = useState<number>(() =>
+    normalizeZoom(Number(localStorage.getItem('pb.zoom.photo')) || 1)
+  );
+  // Fase A — per-camera horizontal flip (mirror). Unified: preview + public view
+  // + saved photo all follow it, so "what you see is what you get". Default OFF
+  // (feed shown as-is); the operator flips it if their camera mirrors the source.
+  const [mirror, setMirror] = useState<boolean>(
+    () => localStorage.getItem('pb.mirror.photo') === '1'
+  );
+  const { wrapRef, style: rotStyle } = useRotatedVideoStyle(rotation, mirror, zoom);
+  const rotateCamera = useCallback(() => {
+    setRotation((r) => {
+      const next = nextRotation(r);
+      localStorage.setItem('pb.rot.photo', String(next));
+      return next;
+    });
+  }, []);
+  const applyZoom = useCallback((value: number) => {
+    const z = normalizeZoom(value);
+    setZoom(z);
+    localStorage.setItem('pb.zoom.photo', String(z));
+  }, []);
+  const toggleMirror = useCallback(() => {
+    setMirror((m) => {
+      const next = !m;
+      localStorage.setItem('pb.mirror.photo', next ? '1' : '0');
+      return next;
+    });
+  }, []);
 
   const [mode, setMode] = useState<Mode>('setup');
   const [soundEnabled, setSoundEnabled] = useState(true);
@@ -140,7 +175,11 @@ export function SessionScreen({ embedded = false, cameraOverride = null }: Sessi
       eventName: activeEvent?.name ?? '',
       qrDataUrl: mode === 'review' ? publish.qrDataUrl : null,
       folio: mode === 'review' ? publish.folio : null,
-      qrInsteadOfPrint
+      qrInsteadOfPrint,
+      cameraDeviceId: cameraOverride?.deviceId ?? null,
+      mirrored: mirror,
+      rotation,
+      zoom
     };
     void window.photoBooth.live.publishState(liveState);
   }, [
@@ -154,7 +193,11 @@ export function SessionScreen({ embedded = false, cameraOverride = null }: Sessi
     session,
     activeEvent,
     publish,
-    qrInsteadOfPrint
+    qrInsteadOfPrint,
+    cameraOverride,
+    mirror,
+    rotation,
+    zoom
   ]);
 
   // Keep the latest command handler (auto mode) without re-subscribing each render.
@@ -217,7 +260,7 @@ export function SessionScreen({ embedded = false, cameraOverride = null }: Sessi
     setFlashing(true);
     if (soundEnabled) playShutter();
     try {
-      const result = await camera.capture();
+      const result = await camera.capture(rotation, zoom, mirror);
       const saved = await window.photoBooth.sessions.savePhoto(
         active.session.id,
         index,
@@ -494,7 +537,9 @@ export function SessionScreen({ embedded = false, cameraOverride = null }: Sessi
       <span>Cámara simulada</span>
     </div>
   ) : (
-    <video ref={camera.setVideo} className="pb-cam__video" autoPlay muted playsInline />
+    <div ref={wrapRef} style={{ position: 'relative', width: '100%', height: '100%', overflow: 'hidden' }}>
+      <video ref={camera.setVideo} className="pb-cam__video" style={rotStyle} autoPlay muted playsInline />
+    </div>
   );
 
   // ---- Capturing ----
@@ -621,6 +666,14 @@ export function SessionScreen({ embedded = false, cameraOverride = null }: Sessi
             La imagen final y los originales se guardaron en la carpeta del evento. La impresión llega
             en la siguiente etapa.
           </p>
+          {/* Manual mode: the QR stays on the public view until the operator
+              advances — make that explicit so nobody wonders when it clears. */}
+          {!autoMode && publicOpen && publish.status === 'done' && publish.qrDataUrl && (
+            <p className="pb-review__qrlive">
+              <Icon name="qr" size={15} /> El QR está en la vista al público. Pulsa <strong>Siguiente</strong>{' '}
+              cuando el invitado termine de escanearlo.
+            </p>
+          )}
           <div className="pb-review__actions">
             <DangerButton icon="retry" onClick={() => void repeatSession()}>
               Repetir sesión
@@ -639,7 +692,7 @@ export function SessionScreen({ embedded = false, cameraOverride = null }: Sessi
               </Button>
             )}
             <PrimaryButton icon="check" onClick={finalize}>
-              Finalizar
+              {!autoMode && publish.status === 'done' && publish.qrDataUrl ? 'Siguiente' : 'Finalizar'}
             </PrimaryButton>
           </div>
         </Card>
@@ -679,6 +732,29 @@ export function SessionScreen({ embedded = false, cameraOverride = null }: Sessi
                 </StatusBadge>
               )}
               {camera.status === 'error' && <StatusBadge tone="danger">Cámara con error</StatusBadge>}
+              <Button size="sm" variant="secondary" icon="retry" onClick={rotateCamera}>
+                Girar cámara ({rotation}°)
+              </Button>
+              <Button
+                size="sm"
+                variant={mirror ? 'primary' : 'secondary'}
+                icon="camera"
+                onClick={toggleMirror}
+              >
+                Espejo: {mirror ? 'sí' : 'no'}
+              </Button>
+              <label className="pb-zoomctl">
+                <Icon name="camera" size={14} /> Zoom
+                <input
+                  type="range"
+                  min={1}
+                  max={3}
+                  step={0.1}
+                  value={zoom}
+                  onChange={(e) => applyZoom(Number(e.target.value))}
+                />
+                <span>{zoom.toFixed(1)}×</span>
+              </label>
             </div>
           </div>
 

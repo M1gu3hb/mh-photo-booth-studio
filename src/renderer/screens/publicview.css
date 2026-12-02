@@ -19,11 +19,19 @@
   background: var(--ink);
 }
 
+/* Wrapper measured by useRotatedVideoStyle so the rotated/zoomed video fills it. */
+.pb-public__videowrap {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
 .pb-public__video {
   width: 100%;
   height: 100%;
   /* contain = the FULL camera frame is visible, so the guide maps exactly to
-     the region the photo keeps (no hidden crop). */
+     the region the photo keeps (no hidden crop). Rotation/zoom/mirror come from
+     the inline style (useRotatedVideoStyle) so the guest sees what's captured. */
   object-fit: contain;
 }
 

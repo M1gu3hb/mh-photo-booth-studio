@@ -14,6 +14,8 @@ import {
 } from '@renderer/components/ui';
 import { useEvents } from '@renderer/state/EventsProvider';
 import { parseVideoTemplateConfig, type VideoOverlayItem } from '@shared/types/videoTemplates';
+import { useRotatedVideoStyle } from '@renderer/hooks/useRotatedVideoStyle';
+import { nextRotation, normalizeRotation, normalizeZoom } from '@renderer/lib/camera/rotation';
 import type { VideoRecord, WebUploadRecord } from '@shared/types/entities';
 import './videos.css';
 
@@ -76,6 +78,22 @@ export function VideosScreen({ embedded = false, deviceId: deviceIdProp }: Video
   const overlayItemsRef = useRef<VideoOverlayItem[]>([]);
   const [overlayItems, setOverlayItems] = useState<VideoOverlayItem[]>([]);
   const [videoAspect, setVideoAspect] = useState(16 / 9);
+  // Fase 21 — video camera rotation (iVCam is landscape-only).
+  const [videoRotation, setVideoRotation] = useState<number>(() =>
+    normalizeRotation(Number(localStorage.getItem('pb.rot.video')) || 0)
+  );
+  const rotationRef = useRef(videoRotation);
+  const [videoZoom, setVideoZoom] = useState<number>(() =>
+    normalizeZoom(Number(localStorage.getItem('pb.zoom.video')) || 1)
+  );
+  const zoomRef = useRef(videoZoom);
+  // Fase A — per-camera horizontal flip (mirror); default OFF. Applied to the live
+  // preview AND baked into the recording (via mirrorRef) so saved = shown.
+  const [videoMirror, setVideoMirror] = useState<boolean>(
+    () => localStorage.getItem('pb.mirror.video') === '1'
+  );
+  const mirrorRef = useRef(videoMirror);
+  const { wrapRef, style: rotStyle } = useRotatedVideoStyle(videoRotation, videoMirror, videoZoom);
   const overlayImagesRef = useRef<Map<string, HTMLImageElement>>(new Map());
 
   const eventId = activeEvent?.id ?? null;
@@ -165,6 +183,54 @@ export function VideosScreen({ embedded = false, deviceId: deviceIdProp }: Video
     return () => clearInterval(timer);
   }, [recording]);
 
+  useEffect(() => {
+    rotationRef.current = videoRotation;
+  }, [videoRotation]);
+  useEffect(() => {
+    zoomRef.current = videoZoom;
+  }, [videoZoom]);
+  useEffect(() => {
+    mirrorRef.current = videoMirror;
+  }, [videoMirror]);
+  const toggleVideoMirror = useCallback(() => {
+    setVideoMirror((m) => {
+      const next = !m;
+      localStorage.setItem('pb.mirror.video', next ? '1' : '0');
+      return next;
+    });
+  }, []);
+  const rotateVideoCam = useCallback(() => {
+    setVideoRotation((r) => {
+      const next = nextRotation(r);
+      localStorage.setItem('pb.rot.video', String(next));
+      return next;
+    });
+  }, []);
+  const applyVideoZoom = useCallback((value: number) => {
+    const z = normalizeZoom(value);
+    setVideoZoom(z);
+    localStorage.setItem('pb.zoom.video', String(z));
+  }, []);
+
+  // Safety net: if the screen unmounts mid-recording (e.g. navigating away),
+  // stop the recorder + the rAF draw loop so nothing keeps running in the
+  // background. The partial clip is discarded (onstop nulled → no save/setState).
+  useEffect(() => {
+    return () => {
+      cancelAnimationFrame(rafRef.current);
+      const rec = recorderRef.current;
+      if (rec && rec.state !== 'inactive') {
+        rec.onstop = null;
+        try {
+          rec.stop();
+        } catch {
+          /* already stopping */
+        }
+      }
+      recorderRef.current = null;
+    };
+  }, []);
+
   /** Overlay drawn INSIDE the video frame: coordinates are fractions of the
    * actual frame, and images keep their natural aspect (no distortion). */
   function drawOverlay(ctx: CanvasRenderingContext2D, frameW: number, frameH: number): void {
@@ -194,17 +260,31 @@ export function VideosScreen({ embedded = false, deviceId: deviceIdProp }: Video
 
     // The recording canvas matches the CAMERA's real format (detected from the
     // stream) — no letterbox, so the overlay always lands inside the video.
+    const rot = normalizeRotation(rotationRef.current);
+    const zoom = normalizeZoom(zoomRef.current);
+    const mirror = mirrorRef.current;
+    const swap = rot === 90 || rot === 270;
     const vw = source.videoWidth || FRAME_W;
     const vh = source.videoHeight || FRAME_H;
-    const scale = Math.min(1, 1920 / Math.max(vw, vh));
+    const outW = swap ? vh : vw;
+    const outH = swap ? vw : vh;
+    const scale = Math.min(1, 1920 / Math.max(outW, outH));
     const canvas = document.createElement('canvas');
-    canvas.width = Math.max(2, Math.round((vw * scale) / 2) * 2);
-    canvas.height = Math.max(2, Math.round((vh * scale) / 2) * 2);
+    canvas.width = Math.max(2, Math.round((outW * scale) / 2) * 2);
+    canvas.height = Math.max(2, Math.round((outH * scale) / 2) * 2);
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
     const draw = () => {
-      ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
+      ctx.save();
+      ctx.translate(canvas.width / 2, canvas.height / 2);
+      ctx.rotate((rot * Math.PI) / 180);
+      // scaleX carries both the horizontal mirror and the zoom (scaleY = zoom).
+      if (mirror || zoom !== 1) ctx.scale(mirror ? -zoom : zoom, zoom);
+      const dw = swap ? canvas.height : canvas.width;
+      const dh = swap ? canvas.width : canvas.height;
+      ctx.drawImage(source, -dw / 2, -dh / 2, dw, dh);
+      ctx.restore();
       drawOverlay(ctx, canvas.width, canvas.height);
       rafRef.current = requestAnimationFrame(draw);
     };
@@ -336,15 +416,18 @@ export function VideosScreen({ embedded = false, deviceId: deviceIdProp }: Video
         <div className="pb-videos__cols">
           <div className="pb-videos__stagewrap">
             <div className="pb-videos__stage">
-              <video
-                ref={videoRef}
-                autoPlay
-                muted
-                playsInline
-                onLoadedMetadata={(e) =>
-                  setVideoAspect(e.currentTarget.videoWidth / Math.max(1, e.currentTarget.videoHeight))
-                }
-              />
+              <div ref={wrapRef} style={{ position: 'absolute', inset: 0, overflow: 'hidden' }}>
+                <video
+                  ref={videoRef}
+                  autoPlay
+                  muted
+                  playsInline
+                  style={rotStyle}
+                  onLoadedMetadata={(e) =>
+                    setVideoAspect(e.currentTarget.videoWidth / Math.max(1, e.currentTarget.videoHeight))
+                  }
+                />
+              </div>
               {overlayItems.length > 0 && (
                 <div className="pb-videos__ovprev" style={overlayPrevStyle} aria-hidden>
                   {overlayItems.map((item) =>
@@ -409,6 +492,31 @@ export function VideosScreen({ embedded = false, deviceId: deviceIdProp }: Video
             ) : (
               <StatusBadge tone="neutral">Sin superposición</StatusBadge>
             )}
+            <Button size="sm" variant="secondary" icon="retry" disabled={recording} onClick={rotateVideoCam}>
+              Girar cámara ({videoRotation}°)
+            </Button>
+            <Button
+              size="sm"
+              variant={videoMirror ? 'primary' : 'secondary'}
+              icon="video"
+              disabled={recording}
+              onClick={toggleVideoMirror}
+            >
+              Espejo: {videoMirror ? 'sí' : 'no'}
+            </Button>
+            <label className="pb-zoomctl">
+              <Icon name="video" size={14} /> Zoom
+              <input
+                type="range"
+                min={1}
+                max={3}
+                step={0.1}
+                value={videoZoom}
+                disabled={recording}
+                onChange={(e) => applyVideoZoom(Number(e.target.value))}
+              />
+              <span>{videoZoom.toFixed(1)}×</span>
+            </label>
             {!recording ? (
               <PrimaryButton
                 size="lg"

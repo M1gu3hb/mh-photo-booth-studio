@@ -17,6 +17,7 @@ export type ErrorModule =
   | 'qr'
   | 'diagnostics'
   | 'settings'
+  | 'remote'
   | 'ui';
 
 /**

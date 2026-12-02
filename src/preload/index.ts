@@ -6,6 +6,7 @@ import type { EventInput } from '@shared/types/events';
 import type { TemplateSavePayload } from '@shared/types/templates';
 import type { PrintTemplateCreateInput, PrintTemplateSavePayload } from '@shared/types/printTemplates';
 import type { LiveSessionState, LiveCommand } from '@shared/types/live';
+import type { RemoteConnectionInfo } from '@shared/types/remote';
 import type { WebConfig } from '@shared/types/web';
 import type { VideoTemplateInput } from '@shared/types/videoTemplates';
 import type { CameraConfig } from '@shared/types/camera';
@@ -170,6 +171,16 @@ const api: PhotoBoothApi = {
       const listener = (_event: unknown, command: LiveCommand) => callback(command);
       ipcRenderer.on(IPC_CHANNELS.live.commandChannel, listener);
       return () => ipcRenderer.removeListener(IPC_CHANNELS.live.commandChannel, listener);
+    }
+  },
+  remote: {
+    start: (port?: number) => ipcRenderer.invoke(IPC_CHANNELS.remote.start, port),
+    stop: () => ipcRenderer.invoke(IPC_CHANNELS.remote.stop),
+    getInfo: () => ipcRenderer.invoke(IPC_CHANNELS.remote.getInfo),
+    onInfo: (callback: (info: RemoteConnectionInfo) => void): (() => void) => {
+      const listener = (_event: unknown, info: RemoteConnectionInfo) => callback(info);
+      ipcRenderer.on(IPC_CHANNELS.remote.infoChannel, listener);
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.remote.infoChannel, listener);
     }
   }
 };

@@ -135,6 +135,14 @@ export const IPC_CHANNELS = {
     /** Push channels (main → renderers via webContents.send). */
     stateChannel: 'live:state',
     commandChannel: 'live:command'
+  },
+  remote: {
+    /** Phone-remote LAN server (Fase B): start/stop + pairing info. */
+    start: 'remote:start',
+    stop: 'remote:stop',
+    getInfo: 'remote:getInfo',
+    /** Push channel (main → renderer) when clients connect/disconnect. */
+    infoChannel: 'remote:info'
   }
 } as const;
 

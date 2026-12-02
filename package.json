@@ -32,7 +32,8 @@
     "image-size": "^1.1.1",
     "lucide-react": "^0.460.0",
     "qrcode": "^1.5.4",
-    "react-router-dom": "^6.30.4"
+    "react-router-dom": "^6.30.4",
+    "ws": "^8.21.0"
   },
   "build": {
     "appId": "com.mh.photobooth",
@@ -84,6 +85,7 @@
     "@types/qrcode": "^1.5.5",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
+    "@types/ws": "^8.18.1",
     "@vitejs/plugin-react": "^4.3.3",
     "electron": "^33.2.1",
     "electron-builder": "^25.1.8",

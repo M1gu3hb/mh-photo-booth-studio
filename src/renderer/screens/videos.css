@@ -164,3 +164,22 @@
   font-weight: 600;
   text-shadow: 0 2px 10px rgba(0, 0, 0, 0.6);
 }
+
+/* Zoom control (Fase 22) */
+.pb-zoomctl {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--cream-dim);
+  font-size: var(--text-sm);
+}
+.pb-zoomctl input[type="range"] {
+  width: 120px;
+  accent-color: var(--gold-500);
+  cursor: pointer;
+}
+.pb-zoomctl span {
+  color: var(--gold-300);
+  font-variant-numeric: tabular-nums;
+  min-width: 2.6em;
+}

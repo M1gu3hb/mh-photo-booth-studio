@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Icon } from '@renderer/components/ui';
 import { useCamera } from '@renderer/hooks/useCamera';
+import { useRotatedVideoStyle } from '@renderer/hooks/useRotatedVideoStyle';
+import { normalizeRotation, normalizeZoom } from '@renderer/lib/camera/rotation';
 import { useBranding } from '@renderer/theme/ThemeProvider';
 import { useEvents } from '@renderer/state/EventsProvider';
 import type { LiveSessionState } from '@shared/types/live';
@@ -16,8 +18,11 @@ import './publicview.css';
 export function PublicViewScreen() {
   const branding = useBranding();
   const { activeEvent } = useEvents();
-  const camera = useCamera(true);
   const [state, setState] = useState<LiveSessionState | null>(null);
+  // Mirror the operator's photo-session camera. In dual mode that's the device
+  // assigned to the photo panel; otherwise the operator broadcasts null and this
+  // falls back to the global camera config.
+  const camera = useCamera(true, state?.cameraDeviceId ? { deviceId: state.cameraDeviceId } : null);
   const [photoAspects, setPhotoAspects] = useState<number[]>([]);
   // Camera frame aspect (w/h) and screen aspect — used to place the framing
   // guide EXACTLY over the region the photo will keep.
@@ -27,6 +32,14 @@ export function PublicViewScreen() {
       ? window.innerWidth / window.innerHeight
       : 1.6
   );
+
+  // Mirror the operator's camera config so the guest sees EXACTLY what the operator
+  // frames in Sesión: same rotation + zoom + mirror AND the same object-fit ('cover'
+  // for rot 0 → fills the screen, cropped + zoomed, no surrounding dead space).
+  const pubRotation = normalizeRotation(state?.rotation ?? 0);
+  const pubZoom = normalizeZoom(state?.zoom ?? 1);
+  const pubMirror = state?.mirrored ?? false;
+  const { wrapRef, style: videoStyle } = useRotatedVideoStyle(pubRotation, pubMirror, pubZoom);
 
   useEffect(() => window.photoBooth.live.onState(setState), []);
 
@@ -93,16 +106,21 @@ export function PublicViewScreen() {
       <span>Cámara simulada</span>
     </div>
   ) : (
-    <video
-      ref={camera.setVideo}
-      className="pb-public__video"
-      autoPlay
-      muted
-      playsInline
-      onLoadedMetadata={(e) =>
-        setFrameAspect(e.currentTarget.videoWidth / Math.max(1, e.currentTarget.videoHeight))
-      }
-    />
+    <div ref={wrapRef} className="pb-public__videowrap">
+      <video
+        ref={camera.setVideo}
+        className="pb-public__video"
+        // Rotation + zoom + mirror applied here so the public view matches the
+        // operator's framing and the captured photo (Fase B fix).
+        style={videoStyle}
+        autoPlay
+        muted
+        playsInline
+        onLoadedMetadata={(e) =>
+          setFrameAspect(e.currentTarget.videoWidth / Math.max(1, e.currentTarget.videoHeight))
+        }
+      />
+    </div>
   );
 
   const isLive = phase === 'idle' || phase === 'countdown' || phase === 'capturing' || phase === 'flash';
@@ -116,16 +134,36 @@ export function PublicViewScreen() {
   const slotAspect = isLive ? (photoAspects[state?.photoIndex ?? 0] ?? photoAspects[0] ?? null) : null;
   let guideStyle: { width: string; height: string } | null = null;
   if (slotAspect && !camera.isMock && frameAspect > 0) {
-    const cf = frameAspect;
+    // Map the slot's kept region onto the on-screen video. Zoom does NOT enter:
+    // CSS scale(z) magnifies the shown frame by z while the capture keeps only the
+    // central 1/z — the two cancel, so the kept region (as a fraction of the screen)
+    // is zoom-independent. The public video uses the SAME object-fit as the operator
+    // preview: 'cover' for rot 0, 'contain' for 90/180/270 (see useRotatedVideoStyle).
+    const swap = pubRotation === 90 || pubRotation === 270;
+    const tf = swap ? 1 / frameAspect : frameAspect; // rotated frame aspect
     const sl = slotAspect;
     const sa = stageAspect;
-    const cropW = sl <= cf ? sl / cf : 1; // crop of the frame kept by the slot
-    const cropH = sl <= cf ? 1 : cf / sl;
-    const frameW = sa >= cf ? cf / sa : 1; // on-screen frame box (contain) vs screen
-    const frameH = sa >= cf ? 1 : sa / cf;
+    // The slot cover-crops the rotated frame (composeSession uses cover): kept fraction.
+    const slotW = sl <= tf ? sl / tf : 1;
+    const slotH = sl <= tf ? 1 : tf / sl;
+    let gw: number;
+    let gh: number;
+    if (pubRotation === 0) {
+      // Display also cover-crops the frame to the stage; guide = slot-crop / display-crop.
+      const dispW = sa >= tf ? 1 : sa / tf;
+      const dispH = sa >= tf ? tf / sa : 1;
+      gw = Math.min(1, slotW / dispW);
+      gh = Math.min(1, slotH / dispH);
+    } else {
+      // Display 'contain's the whole frame (letterboxed); guide = slot-crop × frame-box.
+      const frameW = sa >= tf ? tf / sa : 1;
+      const frameH = sa >= tf ? 1 : sa / tf;
+      gw = slotW * frameW;
+      gh = slotH * frameH;
+    }
     guideStyle = {
-      width: `${(frameW * cropW * 100).toFixed(3)}%`,
-      height: `${(frameH * cropH * 100).toFixed(3)}%`
+      width: `${(gw * 100).toFixed(3)}%`,
+      height: `${(gh * 100).toFixed(3)}%`
     };
   }
 

@@ -19,7 +19,17 @@ export interface CameraAdapter {
   start(): Promise<void>;
   stop(): void;
   getStream(): MediaStream | null;
-  capture(source: HTMLVideoElement | null): Promise<CaptureResult>;
+  /**
+   * rotation (0/90/180/270) rotates the saved frame (dual-camera / iVCam);
+   * zoom (≥1) crops toward the center; mirror flips it horizontally so the saved
+   * frame matches the (possibly mirrored) live preview.
+   */
+  capture(
+    source: HTMLVideoElement | null,
+    rotation?: number,
+    zoom?: number,
+    mirror?: boolean
+  ): Promise<CaptureResult>;
 }
 
 export interface CameraErrorInfo {
