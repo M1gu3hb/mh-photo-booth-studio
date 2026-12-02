@@ -5,8 +5,8 @@
 
 ## Urgente — antes del sábado
 
-1. **Reconstruir y reinstalar** la app (RELEASE_PACKAGING §"Procedimiento actual"): la instalada es la
-   de julio y no tiene nada de esta rama. Reinstalar **con la app cerrada** (GAP4-10).
+1. ~~Reconstruir y reinstalar la app~~ — **hecho 2026-12-02** desde `81c10ea` (CHANGELOG). Si se corrige
+   algo más antes del sábado, repetir RELEASE_PACKAGING **con la app cerrada** (GAP4-10).
 2. **Impresora de fotos (GAP1-04):** instalar el driver de la inyección de tinta, Preferencias de
    Windows en 4×6 / 10×15 cm **sin bordes**, papel fotográfico, calidad Foto. En la app:
    Configuración → Impresora → elegirla → "Imprimir hoja de prueba" (criterio en USER_GUIDE §3).
@@ -20,8 +20,8 @@
 5. **Web:** crear el evento del sábado **con internet** el jueves y comprobar "Folio del evento"
    (WEB-03). Hacer una publicación real de prueba con imagen sintética. No tocar `siteUrl` ni la web.
 6. **Respaldo:** con la app cerrada, copiar el data root completo a un USB hoy, el viernes tras el
-   ensayo y el sábado al terminar (GAP4-05). Con el OK de Miguel: push de la rama y copia del ZIP fuera
-   de D: (MAIN-03).
+   ensayo y el sábado al terminar (GAP4-05). La rama `feat/rebuild-evento-5dic` ya está en GitHub y el
+   ZIP de julio respaldado fuera de D: (MAIN-03, hecho 2-dic).
 7. **Decisiones del owner:** privacidad de la galería web (WEB-01: avisar "galería compartida" o no
    publicar) y semántica de copias (hojas vs tiras).
 

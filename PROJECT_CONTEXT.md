@@ -41,8 +41,9 @@ Gate: typecheck 0 · lint 0 · **48 archivos / 464 pruebas** verdes.
   Imprimir, Siguiente, Grabar/Detener, QR del último invitado; PIN con bloqueo — DEC-022.
 
 **Qué NO está verificado / limitado:**
-- **La app instalada (`%LOCALAPPDATA%\Programs\MH Photo Booth Studio`) es el snapshot viejo** (build
-  del 2026-07-09). Nada de esta rama se ve hasta **reconstruir y reinstalar** (RELEASE_PACKAGING).
+- La app instalada (`%LOCALAPPDATA%\Programs\MH Photo Booth Studio`) **ya es esta rama** (reinstalada el
+  2026-12-02 desde `81c10ea`, smoke de la instalada OK con data root aislado). Cualquier cambio nuevo
+  requiere reconstruir y reinstalar otra vez (RELEASE_PACKAGING).
 - **Impresora del evento no conectada**: esta laptop solo tiene POS-58 (térmica) y OneNote. La
   impresión silenciosa a la inyección de tinta **no se ha probado** (GAP1-04).
 - Control remoto **sin prueba con teléfono real** en la red del evento ni regla de firewall (REM-10).
@@ -216,10 +217,11 @@ GAP1-04 (sin impresora de fotos instalada), GAP4-04 (impresión sin probar en ha
 
 - **Hardware del sábado sin probar:** impresora de inyección (driver 4×6 sin bordes), teléfono del
   remoto y firewall. Ensayo físico obligatorio (TESTING_CHECKLIST).
-- **App instalada vieja:** si no se reconstruye y reinstala (con la app cerrada, GAP4-10), el sábado
-  corre el código de julio.
+- **Reinstalar siempre con la app cerrada** (GAP4-10: `Install.ps1` borra la carpeta sin revisar). La
+  instalada ya es `81c10ea`; si se corrige algo antes del sábado hay que reinstalar de nuevo.
 - **Datos en un solo disco** (data root en "Documentos", redirigido a una carpeta de OneDrive con
-  OneDrive apagado) y código sin push: copiar a USB antes/después del evento.
+  OneDrive apagado): copiar el data root a USB antes/después del evento. El código sí está en GitHub
+  (rama `feat/rebuild-evento-5dic`).
 - **Red:** subidas web y control remoto dependen de la Wi-Fi; nunca usar la Wi-Fi de invitados para el
   remoto. Sin internet, la foto ni siquiera entra a la cola si el evento no tiene folio (WEB-03).
 - **Web de folios (proyecto aparte):** privacidad y seguridad pendientes; no tocar `siteUrl` ni
@@ -232,10 +234,10 @@ GAP1-04 (sin impresora de fotos instalada), GAP4-04 (impresión sin probar en ha
 ## 12. Próximos pasos
 
 Detalle en `docs/NEXT_STEPS.md`. Resumen:
-- **Antes del sábado:** reconstruir + reinstalar; instalar driver de la impresora y hoja de prueba;
+- **Antes del sábado:** (reinstalación hecha 2-dic) instalar driver de la impresora y hoja de prueba;
   regla de firewall + prueba con teléfono real (o dejar el remoto apagado); ensayo físico completo;
   respaldo del data root; decidir privacidad web y semántica de copias.
-- **Después del evento:** push de la rama, auto-reset en modo auto con impresión (REN-M2), botonera sin
+- **Después del evento:** merge de la rama a `main`, auto-reset en modo auto con impresión (REN-M2), botonera sin
   foco (REN-11), validación plantilla vs fotos, privacidad web (código de anfitrión), respaldo
   periódico, dividir `SessionScreen`/`VideosScreen`.
 
@@ -279,7 +281,8 @@ invitado y bloqueo de térmicas/virtuales; (2) `51d6399` fecha local, QR sin cru
 "Repetir sesión" con confirmación, cola web robusta; (3) `5a27367` cámara con detección/reconexión y
 vista pública con la misma cámara; (4) `c482df4` + (5) `ef2db8a` control remoto por página web en la
 LAN (PIN con bloqueo, 5 comandos, Sesión/Modo evento/Videos/Modo doble). Pruebas de 61 a 464. Sin
-migraciones ni dependencias nuevas. **No reinstalado todavía.** Docs vivos actualizados (este commit).
+migraciones ni dependencias nuevas. Docs vivos actualizados. **Reinstalado el 2026-12-02** desde
+`81c10ea` (ZIP regenerado, smoke de la instalada OK; ZIP de julio respaldado fuera de D:).
 
 **2026-07-09 (Fix vista pública)** — La vista pública refleja la cámara igual que Sesión (rotation +
 zoom + espejo, mismo `object-fit`).

@@ -8,7 +8,16 @@ Formato recomendado basado en Keep a Changelog. Bitácora de sesiones al inicio;
 
 Base `6e70c20`. Origen: auditoría de solo lectura del 2026-12-01 (IDs en `docs/BUGS_PENDING.md`).
 Gate final: typecheck 0 · lint 0 · **48 archivos / 464 pruebas** (antes 13 / 61). Sin migraciones
-(schema v4) ni dependencias nuevas. **La app instalada todavía no se reconstruyó.**
+(schema v4) ni dependencias nuevas.
+
+**Reinstalación 2026-12-02 (commit `81c10ea`):** gate repetido (typecheck/lint/464 pruebas/build en 0),
+`out/` copiado a `release/` y `dist-packager/` (md5 de `out/main/index.js` igual en las 3 copias:
+`5C2C7D7F…`), ZIP regenerado (5284 archivos, igual que el de julio) y reinstalado con la app cerrada.
+ZIP de julio respaldado fuera de D: (`%USERPROFILE%\MH-PhotoBooth-respaldos\`). Smoke de la app
+**instalada** con data root aislado: v1.0.0 `production`, `app://`, 22 grupos de API, sin Node en el
+renderer, impresoras listadas, ajustes de impresión por defecto (`image/auto/driver`), Diagnóstico con
+Impresora en ATENCIÓN (no hay impresora de fotos), control remoto escuchando en 41890 (`/health` 200 y
+página con CSP) y detenido limpio.
 
 ### `a1e5964` feat(impresion) — impresión directa 4×6 (DEC-023, DEC-024)
 - Un solo camino `printSessionSheet` (`useSessionPrint`) para Imprimir de Sesión, el `print` en vivo
