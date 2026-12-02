@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.pwa.json",
+  "include": ["src/web/**/__tests__/**/*.ts", "src/web/types/**/*.d.ts"],
+  "exclude": ["src/web/pwa/sw.ts", "src/web/build/**"]
+}
