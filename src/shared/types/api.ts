@@ -33,7 +33,14 @@ import type { BrandingConfig } from '@shared/constants/branding';
 import type { LicenseStatus } from '@shared/types/license';
 import type { LiveSessionState, LiveCommand } from '@shared/types/live';
 import type { RemoteConnectionInfo } from '@shared/types/remote';
-import type { WebConfig, WebConnectionStatus, WebPublishResult, EventFolioResult } from '@shared/types/web';
+import type {
+  WebConfig,
+  WebConnectionStatus,
+  WebPublishResult,
+  WebRetryResult,
+  WebUploadActivity,
+  EventFolioResult
+} from '@shared/types/web';
 import type { VideoTemplateInput } from '@shared/types/videoTemplates';
 
 export interface DbStatus {
@@ -169,7 +176,9 @@ export interface PhotoBoothApi {
     publishSessionFinal: (sessionId: string, force?: boolean) => Promise<Result<WebPublishResult>>;
     publishVideo: (videoId: string) => Promise<Result<WebPublishResult>>;
     listUploads: (eventId: string) => Promise<Result<WebUploadRecord[]>>;
-    retryPending: (eventId: string) => Promise<Result<{ retried: number; succeeded: number }>>;
+    retryPending: (eventId: string) => Promise<Result<WebRetryResult>>;
+    /** Uploads running now for the event (main-process registry) + whether a retry runs. */
+    uploadActivity: (eventId: string) => Promise<Result<WebUploadActivity>>;
     openPage: (url: string) => Promise<Result<{ ok: true }>>;
   };
   videos: {

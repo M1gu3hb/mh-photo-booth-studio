@@ -138,6 +138,7 @@ const api: PhotoBoothApi = {
     publishVideo: (videoId: string) => ipcRenderer.invoke(IPC_CHANNELS.web.publishVideo, videoId),
     listUploads: (eventId: string) => ipcRenderer.invoke(IPC_CHANNELS.web.listUploads, eventId),
     retryPending: (eventId: string) => ipcRenderer.invoke(IPC_CHANNELS.web.retryPending, eventId),
+    uploadActivity: (eventId: string) => ipcRenderer.invoke(IPC_CHANNELS.web.uploadActivity, eventId),
     openPage: (url: string) => ipcRenderer.invoke(IPC_CHANNELS.web.openPage, url)
   },
   videos: {

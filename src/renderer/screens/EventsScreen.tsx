@@ -12,15 +12,15 @@ import {
 import { EventForm } from '@renderer/components/events/EventForm';
 import { useEvents } from '@renderer/state/EventsProvider';
 import { eventTypeLabel } from '@shared/constants/eventTypes';
+import { formatEventDateLong } from '@shared/lib/eventDate';
 import type { EventRecord } from '@shared/types/entities';
 import '@renderer/components/events/events.css';
 
 type FormState = { mode: 'closed' } | { mode: 'create' } | { mode: 'edit'; event: EventRecord };
 
 function formatDate(value: string | null): string {
-  if (!value) return 'Sin fecha';
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString('es-MX', { dateStyle: 'long' });
+  // Local calendar day — `new Date('yyyy-mm-dd')` would show the day before (REN-01).
+  return formatEventDateLong(value) || 'Sin fecha';
 }
 
 export function EventsScreen() {

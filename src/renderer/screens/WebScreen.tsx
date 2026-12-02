@@ -14,7 +14,8 @@ import {
 } from '@renderer/components/ui';
 import { useEvents } from '@renderer/state/EventsProvider';
 import type { WebUploadRecord, WebUploadStatus } from '@shared/types/entities';
-import type { WebConnectionStatus, EventFolioResult } from '@shared/types/web';
+import type { WebConnectionStatus, EventFolioResult, WebUploadActivity } from '@shared/types/web';
+import { webRetrySummary } from '@shared/lib/webRetrySummary';
 import './web.css';
 
 const STATUS_TONE: Record<WebUploadStatus, StatusTone> = {
@@ -27,6 +28,10 @@ const STATUS_LABEL: Record<WebUploadStatus, string> = {
   done: 'Publicado',
   failed: 'Falló'
 };
+
+/** How often the screen asks the main process how many uploads are running. */
+const ACTIVITY_POLL_MS = 2000;
+const IDLE_ACTIVITY: WebUploadActivity = { inFlight: 0, retrying: false };
 
 interface DetailModal {
   upload: WebUploadRecord;
@@ -54,6 +59,7 @@ export function WebScreen() {
   const [creatingFolio, setCreatingFolio] = useState(false);
   const [uploads, setUploads] = useState<WebUploadRecord[]>([]);
   const [retrying, setRetrying] = useState(false);
+  const [activity, setActivity] = useState<WebUploadActivity>(IDLE_ACTIVITY);
   const [detail, setDetail] = useState<DetailModal | null>(null);
 
   const eventId = activeEvent?.id ?? null;
@@ -79,6 +85,32 @@ export function WebScreen() {
   useEffect(() => {
     void refreshUploads();
   }, [refreshUploads]);
+
+  // MAIN-04: watch the uploads running right now (guest QR, videos, a retry).
+  // "Reintentar pendientes" stays disabled while any runs, and the list
+  // refreshes when they finish so their final state shows up.
+  useEffect(() => {
+    if (!eventId) {
+      setActivity(IDLE_ACTIVITY);
+      return;
+    }
+    let on = true;
+    let lastBusy = false;
+    const poll = async () => {
+      const r = await window.photoBooth.web.uploadActivity(eventId);
+      if (!on || !r.ok) return;
+      setActivity(r.data);
+      const busy = r.data.inFlight > 0 || r.data.retrying;
+      if (lastBusy && !busy) void refreshUploads();
+      lastBusy = busy;
+    };
+    void poll();
+    const timer = setInterval(() => void poll(), ACTIVITY_POLL_MS);
+    return () => {
+      on = false;
+      clearInterval(timer);
+    };
+  }, [eventId, refreshUploads]);
 
   // Load the event folio QR when the event already has one.
   useEffect(() => {
@@ -132,14 +164,24 @@ export function WebScreen() {
     const r = await window.photoBooth.web.retryPending(eventId);
     setRetrying(false);
     if (r.ok) {
+      const offline = r.data.skippedOffline > 0;
       notify({
-        tone: r.data.succeeded > 0 ? 'success' : 'info',
-        title: 'Reintento terminado',
-        message: `${r.data.succeeded}/${r.data.retried} subidas completadas`
+        tone: offline ? 'warning' : r.data.succeeded > 0 ? 'success' : 'info',
+        title: offline ? 'Sin conexión: se detuvo el reintento' : 'Reintento terminado',
+        message: webRetrySummary(r.data)
       });
-      await refreshUploads();
+    } else {
+      notify({ tone: 'danger', title: 'No se pudo reintentar', message: r.error.userMessage });
     }
+    await refreshUploads();
   }
+
+  const uploadsBusy = activity.inFlight > 0 || activity.retrying;
+  const retryLabel = retrying || activity.retrying
+    ? 'Reintentando…'
+    : activity.inFlight > 0
+      ? `Subiendo ${activity.inFlight}… espera`
+      : 'Reintentar pendientes';
 
   async function openDetail(upload: WebUploadRecord) {
     let finalUrl: string | null = null;
@@ -210,9 +252,23 @@ export function WebScreen() {
           ) : (
             <>
               <div className="pb-web__toolbar">
-                <span className="pb-web__count">{uploads.length} publicación(es)</span>
-                <Button size="sm" variant="secondary" icon="retry" onClick={() => void retryPending()} disabled={retrying}>
-                  {retrying ? 'Reintentando…' : 'Reintentar pendientes'}
+                <span className="pb-web__count">
+                  {uploads.length} publicación(es)
+                  {activity.inFlight > 0 && (
+                    <StatusBadge tone="active" pulse>
+                      {activity.inFlight === 1 ? '1 subida en curso' : `${activity.inFlight} subidas en curso`}
+                    </StatusBadge>
+                  )}
+                </span>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  icon="retry"
+                  onClick={() => void retryPending()}
+                  disabled={retrying || uploadsBusy}
+                  title={uploadsBusy ? 'Espera a que terminen las subidas en curso.' : undefined}
+                >
+                  {retryLabel}
                 </Button>
               </div>
               <ul className="pb-web__list">

@@ -55,6 +55,22 @@ function drawText(ctx: CanvasRenderingContext2D, slot: TemplateSlotRecord, text:
   ctx.shadowBlur = 0;
 }
 
+/** Paper colour under transparent template areas (same as the print sheet). */
+const PAPER = 'white';
+
+/** Opaque copy of `source` over paper white (for JPEG, which drops alpha). */
+function flattenOnPaper(source: HTMLCanvasElement): HTMLCanvasElement {
+  const flat = document.createElement('canvas');
+  flat.width = source.width;
+  flat.height = source.height;
+  const ctx = flat.getContext('2d');
+  if (!ctx) return source;
+  ctx.fillStyle = PAPER;
+  ctx.fillRect(0, 0, flat.width, flat.height);
+  ctx.drawImage(source, 0, 0);
+  return flat;
+}
+
 /**
  * Composes the final image on a canvas at the template's full resolution:
  * base → photo slots (with fit) → QR → text, by z-index. Returns PNG + JPG +
@@ -117,7 +133,11 @@ export async function composeSession(input: ComposeInput): Promise<ComposeOutput
   }
 
   const png = await canvasBytes(canvas, 'image/png');
-  const jpg = await canvasBytes(canvas, 'image/jpeg', 0.92);
+  // JPEG has no alpha: transparent template areas would encode as BLACK. The
+  // JPG (the guest's web copy), thumbnail and preview are flattened onto paper
+  // white first, matching how the print sheet renders the PNG.
+  const flat = flattenOnPaper(canvas);
+  const jpg = await canvasBytes(flat, 'image/jpeg', 0.92);
 
   // Thumbnail for history / quick preview.
   const thumbScale = Math.min(1, 480 / input.widthPx);
@@ -125,7 +145,7 @@ export async function composeSession(input: ComposeInput): Promise<ComposeOutput
   thumbCanvas.width = Math.max(1, Math.round(input.widthPx * thumbScale));
   thumbCanvas.height = Math.max(1, Math.round(input.heightPx * thumbScale));
   const thumbCtx = thumbCanvas.getContext('2d');
-  if (thumbCtx) thumbCtx.drawImage(canvas, 0, 0, thumbCanvas.width, thumbCanvas.height);
+  if (thumbCtx) thumbCtx.drawImage(flat, 0, 0, thumbCanvas.width, thumbCanvas.height);
   const thumb = await canvasBytes(thumbCanvas, 'image/jpeg', 0.82);
   const previewDataUrl = thumbCanvas.toDataURL('image/jpeg', 0.82);
 

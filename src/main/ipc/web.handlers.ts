@@ -45,6 +45,9 @@ export function registerWebHandlers(): void {
   handle(IPC_CHANNELS.web.retryPending, 'app', (eventId: unknown) =>
     ctx().web.retryPending(requireId(eventId, 'evento'))
   );
+  handle(IPC_CHANNELS.web.uploadActivity, 'app', (eventId: unknown) =>
+    ctx().web.uploadActivity(requireId(eventId, 'evento'))
+  );
   handle(IPC_CHANNELS.web.openPage, 'app', (url: unknown) => {
     const value = requireId(url, 'url');
     if (!/^https?:\/\//.test(value)) {

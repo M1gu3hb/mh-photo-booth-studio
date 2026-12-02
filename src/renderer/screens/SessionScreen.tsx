@@ -23,8 +23,13 @@ import { nextRotation, normalizeRotation, normalizeZoom } from '@renderer/lib/ca
 import { playBeep, playShutter } from '@renderer/lib/sound';
 import { composeSession, CompositionError } from '@renderer/lib/composition/composeSession';
 import { useLivePrint, type PrintSource } from '@renderer/hooks/useLivePrint';
+import { useSessionPublish } from '@renderer/hooks/useSessionPublish';
 import { ReviewActions } from '@renderer/components/session/ReviewActions';
+import { RepeatSessionDialog } from '@renderer/components/session/RepeatSessionDialog';
+import { ReviewWebPanel } from '@renderer/components/session/ReviewWebPanel';
 import { eventTypeLabel } from '@shared/constants/eventTypes';
+import { formatEventDateLong } from '@shared/lib/eventDate';
+import { canGuestFinalize, qrAutoResetDelayMs } from '@shared/lib/livePublish';
 import type { SessionStartResult } from '@shared/types/session';
 import type { CameraErrorInfo } from '@renderer/lib/camera/types';
 import './session.css';
@@ -34,25 +39,6 @@ interface Problem {
   userMessage: string;
   action: string;
 }
-
-/** Web publish (folio + QR) progress for the session in review (Fase 17). */
-interface PublishState {
-  status: 'idle' | 'uploading' | 'done' | 'failed';
-  folio: string | null;
-  pageUrl: string | null;
-  qrDataUrl: string | null;
-  message: string | null;
-}
-const IDLE_PUBLISH: PublishState = {
-  status: 'idle',
-  folio: null,
-  pageUrl: null,
-  qrDataUrl: null,
-  message: null
-};
-
-/** Seconds the QR screen stays before auto-resetting for the next guest. */
-const QR_AUTO_RESET_SECONDS = 20;
 
 const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -77,9 +63,18 @@ export function SessionScreen({ embedded = false, cameraOverride = null }: Sessi
   const [publicOpen, setPublicOpen] = useState(false);
   // Fase 17 — auto mode variant: show the QR instead of print/next buttons.
   const [qrInsteadOfPrint, setQrInsteadOfPrint] = useState(false);
-  // Fase 17 — web publish state for the current session (folio + QR).
-  const [publish, setPublish] = useState<PublishState>(IDLE_PUBLISH);
-  const publishForceRef = useRef(false);
+  // Fase 17 — web publish state for the current session (folio + QR). Stale
+  // results of a previous guest are ignored (REN-02). The event folio is
+  // created ahead of the first guest so it is not part of the QR wait.
+  const web = useSessionPublish(
+    activeEvent?.webUploadEnabled && !activeEvent.webEventFolio ? activeEvent.id : null
+  );
+  const publish = web.state;
+  // Id of the session on screen: async results of another session are dropped.
+  const currentSessionIdRef = useRef<string | null>(null);
+  // REN-04 — "Repetir sesión" deletes for good, so it always asks first.
+  const [repeatOpen, setRepeatOpen] = useState(false);
+  const [repeating, setRepeating] = useState(false);
   // Fase 21 — camera rotation (fixes landscape-only virtual cams like iVCam).
   const [rotation, setRotation] = useState<number>(() =>
     normalizeRotation(Number(localStorage.getItem('pb.rot.photo')) || 0)
@@ -177,6 +172,7 @@ export function SessionScreen({ embedded = false, cameraOverride = null }: Sessi
       eventName: activeEvent?.name ?? '',
       qrDataUrl: mode === 'review' ? publish.qrDataUrl : null,
       folio: mode === 'review' ? publish.folio : null,
+      publishStatus: mode === 'review' ? publish.status : 'idle',
       qrInsteadOfPrint,
       printStatus: livePrint.status,
       cameraDeviceId: cameraOverride?.deviceId ?? null,
@@ -208,7 +204,8 @@ export function SessionScreen({ embedded = false, cameraOverride = null }: Sessi
   const commandRef = useRef<(command: LiveCommand) => void>(() => undefined);
   useEffect(() => {
     commandRef.current = (command) => {
-      if (!autoMode) return;
+      // While a confirmed "Repetir sesión" is deleting, no remote command may start another.
+      if (!autoMode || repeating) return;
       // 'start' works from setup OR review (a new guest can begin immediately —
       // starting from review overwrites the previous result → infinite sessions).
       if (command === 'start' && (mode === 'setup' || mode === 'review') && cameraReady && !working) {
@@ -217,25 +214,36 @@ export function SessionScreen({ embedded = false, cameraOverride = null }: Sessi
         // Once per session; repeats are ignored with a toast (see useLivePrint).
         void quickPrint('guest');
       } else if (command === 'finalize' && mode === 'review') {
-        finalize();
+        // QR mode: a guest "Siguiente" is ignored during the first seconds of the upload.
+        const uploadingFor = publish.uploadingSince ? Date.now() - publish.uploadingSince : 0;
+        if (canGuestFinalize(qrInsteadOfPrint, publish.status, uploadingFor)) finalize();
       } else if (command === 'retake' && mode === 'review') {
-        void repeatSession();
+        // Never deletes from a remote command: the operator confirms on this PC (REM-05).
+        setRepeatOpen(true);
       }
     };
   });
   useEffect(() => window.photoBooth.live.onCommand((command) => commandRef.current(command)), []);
 
   // Fase 17 — auto mode with QR screen: reset for the next guest after a pause
-  // (in case nobody presses "Siguiente" on the public screen).
+  // (in case nobody presses "Siguiente" on the public screen). The short pause
+  // starts only once the QR is shown or the upload failed; while uploading only
+  // a safe upper bound runs (WEB-04 / REN-09).
   const finalizeRef = useRef<() => void>(() => undefined);
   useEffect(() => {
     finalizeRef.current = finalize;
   });
+  const qrResetMs = qrAutoResetDelayMs({
+    autoMode,
+    qrInsteadOfPrint,
+    inReview: mode === 'review',
+    publishStatus: activeEvent?.webUploadEnabled ? publish.status : 'idle'
+  });
   useEffect(() => {
-    if (!(autoMode && qrInsteadOfPrint && mode === 'review')) return;
-    const timer = setTimeout(() => finalizeRef.current(), QR_AUTO_RESET_SECONDS * 1000);
+    if (qrResetMs === null) return;
+    const timer = setTimeout(() => finalizeRef.current(), qrResetMs);
     return () => clearTimeout(timer);
-  }, [autoMode, qrInsteadOfPrint, mode]);
+  }, [qrResetMs, publish.status]);
 
   const togglePublic = useCallback(async () => {
     if (publicOpen) {
@@ -300,12 +308,16 @@ export function SessionScreen({ embedded = false, cameraOverride = null }: Sessi
 
   async function composeAndSave(active: SessionStartResult): Promise<void> {
     if (!activeEvent?.templateId) return;
+    const sessionId = active.session.id;
+    // A result that arrives after the screen moved to another session is dropped.
+    const stillCurrent = () => currentSessionIdRef.current === sessionId;
     setComposeError(null);
     try {
       const [tplRes, imgRes] = await Promise.all([
         window.photoBooth.templates.get(activeEvent.templateId),
         window.photoBooth.templates.getImage(activeEvent.templateId)
       ]);
+      if (!stillCurrent()) return;
       if (!tplRes.ok) return setComposeError({ userMessage: tplRes.error.userMessage, action: tplRes.error.action });
       if (!imgRes.ok) return setComposeError({ userMessage: imgRes.error.userMessage, action: imgRes.error.action });
 
@@ -314,12 +326,10 @@ export function SessionScreen({ embedded = false, cameraOverride = null }: Sessi
         const q = await window.photoBooth.qr.ensureForEvent(activeEvent.id);
         if (q.ok) qrDataUrl = q.data;
       }
-      const date = activeEvent.eventDate
-        ? new Date(activeEvent.eventDate).toLocaleDateString('es-MX', { dateStyle: 'long' })
-        : '';
       const texts: Record<string, string> = {
         '{event_name}': activeEvent.name,
-        '{event_date}': date,
+        // Local calendar day: new Date('yyyy-mm-dd') printed the day before (REN-01).
+        '{event_date}': formatEventDateLong(activeEvent.eventDate),
         '{event_type}': eventTypeLabel(activeEvent.eventType)
       };
       const photoUrls = capturesRef.current.filter((c): c is string => Boolean(c));
@@ -334,7 +344,7 @@ export function SessionScreen({ embedded = false, cameraOverride = null }: Sessi
       });
       const outputType = tplRes.data.template.formatLabel === 'postcard' ? 'postcard' : 'strip';
       const saved = await window.photoBooth.sessions.saveComposition(
-        active.session.id,
+        sessionId,
         out.png,
         out.jpg,
         out.thumb,
@@ -342,44 +352,29 @@ export function SessionScreen({ embedded = false, cameraOverride = null }: Sessi
         out.height,
         outputType
       );
+      if (!stillCurrent()) return;
       if (saved.ok) {
         setComposed(out.previewDataUrl);
         // Fase 17: publish to the web gallery (folio + QR) whenever the event
         // has it enabled — always, printer or not. Non-blocking for the UI.
         if (activeEvent.webUploadEnabled) {
-          void publishToWeb(active.session.id);
+          void web.publish(sessionId);
         }
       } else {
         setComposeError({ userMessage: saved.error.userMessage, action: saved.error.action });
       }
     } catch (err) {
+      if (!stillCurrent()) return;
       if (err instanceof CompositionError) setComposeError({ userMessage: err.message, action: err.action });
       else setComposeError({ userMessage: 'No se pudo preparar la foto.', action: 'Reintenta o repite la sesión.' });
     }
   }
 
-  /** Uploads the session final to the web gallery; retakes force a fresh folio. */
-  async function publishToWeb(sessionId: string) {
-    setPublish({ ...IDLE_PUBLISH, status: 'uploading' });
-    const res = await window.photoBooth.web.publishSessionFinal(sessionId, publishForceRef.current);
-    if (res.ok) {
-      publishForceRef.current = true;
-      setPublish({
-        status: 'done',
-        folio: res.data.folio,
-        pageUrl: res.data.pageUrl,
-        qrDataUrl: res.data.qrDataUrl,
-        message: null
-      });
-    } else {
-      setPublish({ ...IDLE_PUBLISH, status: 'failed', message: res.error.userMessage });
-    }
-  }
-
   async function startSession() {
     if (!activeEvent) return;
-    setPublish(IDLE_PUBLISH);
-    publishForceRef.current = false;
+    web.reset();
+    currentSessionIdRef.current = null;
+    setRepeatOpen(false);
     setWorking(true);
     const started = await window.photoBooth.sessions.start(activeEvent.id);
     setWorking(false);
@@ -388,6 +383,7 @@ export function SessionScreen({ embedded = false, cameraOverride = null }: Sessi
       return;
     }
     const data = started.data;
+    currentSessionIdRef.current = data.session.id;
     setSession(data);
     capturesRef.current = Array.from({ length: data.photoCount }, () => null);
     setCaptures([...capturesRef.current]);
@@ -430,10 +426,26 @@ export function SessionScreen({ embedded = false, cameraOverride = null }: Sessi
     }
   }
 
+  /**
+   * Deletes the session (originals + row) and goes back to setup. Callers
+   * confirm first via RepeatSessionDialog whenever the session already has a
+   * result (REN-04); only an un-composed capture is dropped directly.
+   */
   async function repeatSession() {
-    setPublish(IDLE_PUBLISH);
-    publishForceRef.current = false;
-    if (session) await window.photoBooth.sessions.discard(session.session.id);
+    const discarding = session?.session.id ?? null;
+    currentSessionIdRef.current = null;
+    if (discarding) {
+      setRepeating(true);
+      const res = await window.photoBooth.sessions.discard(discarding);
+      setRepeating(false);
+      if (!res.ok) {
+        notify({ tone: 'warning', title: 'No se pudo borrar la sesión', message: res.error.userMessage });
+      }
+      // A new session started meanwhile: never wipe its state.
+      if (currentSessionIdRef.current !== null) return;
+    }
+    web.reset();
+    setRepeatOpen(false);
     setSession(null);
     setCaptures([]);
     capturesRef.current = [];
@@ -448,9 +460,16 @@ export function SessionScreen({ embedded = false, cameraOverride = null }: Sessi
     await livePrint.print({ event: activeEvent, sessionId: session.session.id, kind: 'print' }, source);
   }
 
+  /** Capture failed mid-session: drop it directly unless it already had a result. */
+  function cancelCapture() {
+    if (composed) setRepeatOpen(true);
+    else void repeatSession();
+  }
+
   function finalize() {
-    setPublish(IDLE_PUBLISH);
-    publishForceRef.current = false;
+    web.reset();
+    currentSessionIdRef.current = null;
+    setRepeatOpen(false);
     setSession(null);
     setCaptures([]);
     capturesRef.current = [];
@@ -503,6 +522,18 @@ export function SessionScreen({ embedded = false, cameraOverride = null }: Sessi
     );
   }
 
+  const repeatDialog = (
+    <RepeatSessionDialog
+      open={repeatOpen}
+      busy={repeating}
+      printStatus={livePrint.status}
+      publishStatus={publish.status}
+      folio={publish.folio}
+      onCancel={() => setRepeatOpen(false)}
+      onConfirm={() => void repeatSession()}
+    />
+  );
+
   const previewNode = camera.isMock ? (
     <div className="pb-mockcam">
       <Icon name="camera" size={40} />
@@ -536,13 +567,14 @@ export function SessionScreen({ embedded = false, cameraOverride = null }: Sessi
                 <Button size="sm" icon="retry" onClick={() => void retryCurrent()}>
                   Reintentar foto
                 </Button>
-                <Button size="sm" variant="ghost" onClick={() => void repeatSession()}>
+                <Button size="sm" variant="ghost" onClick={cancelCapture}>
                   Cancelar sesión
                 </Button>
               </div>
             }
           />
         )}
+        {repeatDialog}
       </div>
     );
   }
@@ -581,58 +613,17 @@ export function SessionScreen({ embedded = false, cameraOverride = null }: Sessi
               </figure>
             ))}
           </div>
+          {/* A failed "Repetir" of one photo comes back here: say why (the old photo stays). */}
+          {captureError && (
+            <p className="pb-session__err" role="alert">
+              <Icon name="warning" size={15} /> {captureError.userMessage} {captureError.action}
+            </p>
+          )}
           {Boolean(activeEvent.webUploadEnabled) && (
-            <div className="pb-review__web">
-              {publish.status === 'uploading' && (
-                <StatusBadge tone="active" pulse>
-                  Subiendo a la página web…
-                </StatusBadge>
-              )}
-              {publish.status === 'failed' && (
-                <div className="pb-review__webrow">
-                  <StatusBadge tone="warning">Subida pendiente</StatusBadge>
-                  <span className="pb-review__webmsg">{publish.message}</span>
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    icon="retry"
-                    onClick={() => session && void publishToWeb(session.session.id)}
-                  >
-                    Reintentar
-                  </Button>
-                </div>
-              )}
-              {publish.status === 'done' && publish.qrDataUrl && (
-                <div className="pb-review__webrow">
-                  <img className="pb-review__qr" src={publish.qrDataUrl} alt="QR para descargar" />
-                  <div className="pb-review__webinfo">
-                    <span className="pb-review__folio">Folio: {publish.folio}</span>
-                    <span className="pb-review__webmsg">Escanea el QR para ver y descargar la foto.</span>
-                    <div className="pb-review__webbtns">
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        icon="duplicate"
-                        onClick={() => {
-                          void navigator.clipboard.writeText(publish.folio ?? '');
-                          notify({ tone: 'success', title: 'Folio copiado', message: publish.folio ?? '' });
-                        }}
-                      >
-                        Copiar folio
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        icon="export"
-                        onClick={() => publish.pageUrl && void window.photoBooth.web.openPage(publish.pageUrl)}
-                      >
-                        Abrir página
-                      </Button>
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
+            <ReviewWebPanel
+              publish={publish}
+              onRetry={() => session && void web.publish(session.session.id)}
+            />
           )}
           {/* Manual mode: the QR stays on the public view until the operator
               advances — make that explicit so nobody wonders when it clears. */}
@@ -648,12 +639,13 @@ export function SessionScreen({ embedded = false, cameraOverride = null }: Sessi
             printing={livePrint.isPrinting}
             canPrint={Boolean(composed)}
             onPrint={() => void quickPrint('operator')}
-            onRepeat={() => void repeatSession()}
+            onRepeat={() => setRepeatOpen(true)}
             onMoreOptions={inEventMode ? null : () => navigate('/impresion')}
             finalizeLabel={!autoMode && publish.status === 'done' && publish.qrDataUrl ? 'Siguiente' : 'Finalizar'}
             onFinalize={finalize}
           />
         </Card>
+        {repeatDialog}
       </div>
     );
   }

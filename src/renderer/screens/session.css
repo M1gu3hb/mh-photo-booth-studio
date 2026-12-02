@@ -270,3 +270,47 @@
 .pb-review__qrlive strong {
   color: var(--gold-300);
 }
+
+/* REN-04 — "Repetir sesión" confirmation: plain copy + explicit warnings when the
+   session was already printed or published. */
+.pb-repeat {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  color: var(--cream);
+  font-size: var(--text-md);
+  line-height: 1.5;
+}
+.pb-repeat p {
+  margin: 0;
+}
+.pb-repeat strong {
+  color: var(--gold-300);
+}
+.pb-repeat__warn {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--warning);
+  border-radius: var(--radius-control);
+  background: var(--felt-panel);
+  color: var(--cream);
+  font-weight: 600;
+}
+.pb-repeat__warn svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--warning);
+}
+.pb-repeat__tip {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  color: var(--cream-dim);
+  font-size: var(--text-sm);
+}
+.pb-repeat__tip svg {
+  flex: none;
+  margin-top: 2px;
+}

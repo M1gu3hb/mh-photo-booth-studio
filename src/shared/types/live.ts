@@ -12,6 +12,12 @@ export type LiveSessionPhase = 'idle' | 'countdown' | 'capturing' | 'flash' | 'c
  */
 export type LivePrintStatus = 'idle' | 'printing' | 'sent' | 'saved' | 'failed';
 
+/**
+ * Web publish (folio + QR) state of the CURRENT session: idle = not publishing
+ * (or the event does not publish); uploading = in flight; done = QR ready; failed.
+ */
+export type LivePublishStatus = 'idle' | 'uploading' | 'done' | 'failed';
+
 export interface LiveSessionState {
   phase: LiveSessionPhase;
   /** 0-based index of the photo being captured. */
@@ -24,6 +30,8 @@ export interface LiveSessionState {
   /** Web publish result for the finished session (QR to scan), else null. */
   qrDataUrl: string | null;
   folio: string | null;
+  /** Web publish state of the session in review (the QR can arrive late or fail). */
+  publishStatus: LivePublishStatus;
   /** Auto mode variant: show the QR screen instead of print/next buttons. */
   qrInsteadOfPrint: boolean;
   /** Print state of the current session (guest 'print' works once per session). */

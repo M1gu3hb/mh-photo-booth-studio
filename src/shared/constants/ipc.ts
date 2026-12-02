@@ -113,6 +113,7 @@ export const IPC_CHANNELS = {
     publishVideo: 'web:publishVideo',
     listUploads: 'web:listUploads',
     retryPending: 'web:retryPending',
+    uploadActivity: 'web:uploadActivity',
     openPage: 'web:openPage'
   },
   videos: {

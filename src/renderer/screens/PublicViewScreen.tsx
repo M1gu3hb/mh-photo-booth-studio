@@ -6,6 +6,12 @@ import { normalizeRotation, normalizeZoom } from '@renderer/lib/camera/rotation'
 import { useBranding } from '@renderer/theme/ThemeProvider';
 import { useEvents } from '@renderer/state/EventsProvider';
 import { publicPrintMessage } from '@shared/lib/livePrint';
+import {
+  GUEST_FINALIZE_GRACE_MS,
+  canGuestFinalize,
+  publicPublishMessage
+} from '@shared/lib/livePublish';
+import { useSlowUpload } from '@renderer/hooks/useSlowUpload';
 import type { LiveSessionState } from '@shared/types/live';
 import './publicview.css';
 
@@ -86,23 +92,34 @@ export function PublicViewScreen() {
   // Each session prints at most once from here (the operator can reprint).
   const canPrint = auto && phase === 'review' && !qrOnly && printStatus === 'idle';
   const printNote = phase === 'review' ? publicPrintMessage(printStatus) : null;
+  // Older senders do not broadcast it: treat as nothing pending.
+  const publishStatus = state?.publishStatus ?? 'idle';
+  const slowUpload = useSlowUpload(phase === 'review' ? publishStatus : 'idle');
+  const publishNote = phase === 'review' ? publicPublishMessage(publishStatus, qrOnly, slowUpload) : null;
+  // QR mode: "Siguiente" once the QR is on screen, the upload failed, or the
+  // upload outlasted the short grace period (a hanging Wi-Fi never traps guests).
+  const canNext =
+    auto &&
+    phase === 'review' &&
+    qrOnly &&
+    canGuestFinalize(qrOnly, publishStatus, slowUpload ? GUEST_FINALIZE_GRACE_MS : 0);
 
-  // Tap anywhere: start (idle) or "Siguiente" (QR mode). It NEVER prints —
-  // printing needs the explicit Imprimir button or the button box key.
+  // Tap anywhere starts a session (idle). It NEVER prints and NEVER ends the QR
+  // screen — touching the QR to scan it must not reset it (REN-09); "Siguiente"
+  // needs its own button or the button box key.
   const backgroundTap = useCallback(() => {
-    if (!auto) return;
-    if (phase === 'idle') sendCommand('start');
-    else if (phase === 'review' && qrOnly) sendCommand('finalize');
-  }, [auto, phase, qrOnly, sendCommand]);
+    if (auto && phase === 'idle') sendCommand('start');
+  }, [auto, phase, sendCommand]);
 
-  // Button box / touchscreen: Enter or Space = primary action (prints once in
-  // review), P = print. A held key (e.repeat) never fires again.
+  // Button box / touchscreen: Enter or Space = primary action (start, print once
+  // in review, or Siguiente in QR mode), P = print. A held key never fires again.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.repeat) return;
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
         if (canPrint) sendCommand('print');
+        else if (canNext) sendCommand('finalize');
         else backgroundTap();
       } else if (e.key.toLowerCase() === 'p' && canPrint) {
         sendCommand('print');
@@ -110,7 +127,7 @@ export function PublicViewScreen() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [backgroundTap, canPrint, sendCommand]);
+  }, [backgroundTap, canNext, canPrint, sendCommand]);
 
   const cameraNode = camera.isMock ? (
     <div className="pb-public__mock">
@@ -219,6 +236,10 @@ export function PublicViewScreen() {
               {state.folio && <p className="pb-public__qrfolio">Folio: {state.folio}</p>}
               <p className="pb-public__qrhint">Guarda tu folio para descargarla después.</p>
             </div>
+          ) : publishNote ? (
+            <div className="pb-public__composing" aria-live="polite">
+              {publishNote}
+            </div>
           ) : (
             <div className="pb-public__ready">¡Tu foto está lista!</div>
           ))}
@@ -253,17 +274,23 @@ export function PublicViewScreen() {
 
         {phase === 'review' &&
           (auto ? (
-            state?.qrInsteadOfPrint ? (
-              <button
-                type="button"
-                className="pb-public__btn pb-public__btn--pulse"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  sendCommand('finalize');
-                }}
-              >
-                <Icon name="next" size={28} /> Siguiente
-              </button>
+            qrOnly ? (
+              canNext ? (
+                <button
+                  type="button"
+                  className="pb-public__btn pb-public__btn--pulse"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    sendCommand('finalize');
+                  }}
+                >
+                  <Icon name="next" size={28} /> Siguiente
+                </button>
+              ) : (
+                <span className="pb-public__hint" aria-live="polite">
+                  Espera tu código QR…
+                </span>
+              )
             ) : (
               <div className="pb-public__btnrow">
                 {canPrint ? (
