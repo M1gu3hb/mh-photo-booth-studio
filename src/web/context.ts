@@ -7,7 +7,9 @@ import { dbReady, type WebDb } from './db/schema';
 import { seedPosePacks } from './db/seed';
 import { attachLogStore } from './logging/logStore';
 import { WebEventsService } from './services/eventsService';
+import { WebPrintService } from './print/printService';
 import { WebQrService } from './services/qrService';
+import { WebSessionsService } from './services/sessionsService';
 import { WebTemplatesService } from './services/templatesService';
 
 /** Browser twin of the desktop AppContext (src/main/context.ts). */
@@ -18,6 +20,8 @@ export interface WebContext {
   events: WebEventsService;
   templates: WebTemplatesService;
   qr: WebQrService;
+  sessions: WebSessionsService;
+  print: WebPrintService;
 }
 
 export type ContextProvider = () => Promise<WebContext>;
@@ -49,7 +53,9 @@ export async function createWebContext(db: WebDb): Promise<WebContext> {
     settings,
     events: new WebEventsService(db, kv),
     templates: new WebTemplatesService(db),
-    qr: new WebQrService(db)
+    qr: new WebQrService(db),
+    sessions: new WebSessionsService(db),
+    print: new WebPrintService(db, settings)
   };
 }
 

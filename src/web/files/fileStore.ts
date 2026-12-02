@@ -120,10 +120,17 @@ export async function getBlob(db: WebDb, path: string): Promise<Blob | null> {
   return record ? record.blob : null;
 }
 
-/** Cached object URL for `path`, or null when the file does not exist. */
+/**
+ * Cached object URL for the stored version of `path`, or null when the file does
+ * not exist (a URL cached before another window deleted it is released).
+ */
 export async function getObjectUrl(db: WebDb, path: string): Promise<string | null> {
-  const blob = await getBlob(db, path);
-  return blob ? objectUrlFor(path, blob) : null;
+  const record = await db.get('files', path);
+  if (!record) {
+    revokePath(path);
+    return null;
+  }
+  return objectUrlFor(path, record.blob, record.updatedAt);
 }
 
 function toBase64(bytes: Uint8Array): string {
@@ -139,7 +146,7 @@ function toBase64(bytes: Uint8Array): string {
 export async function getDataUrl(db: WebDb, path: string): Promise<string | null> {
   const record = await db.get('files', path);
   if (!record) return null;
-  if (record.size > DATA_URL_MAX_BYTES) return objectUrlFor(path, record.blob);
+  if (record.size > DATA_URL_MAX_BYTES) return objectUrlFor(path, record.blob, record.updatedAt);
   const type = record.blob.type || record.type || 'application/octet-stream';
   return `data:${type};base64,${toBase64(new Uint8Array(await record.blob.arrayBuffer()))}`;
 }
@@ -164,6 +171,12 @@ export async function removePrefix(db: WebDb, prefix: string): Promise<number> {
   const removed = await removePrefixInTx(tx, prefix);
   await tx.done;
   return removed;
+}
+
+/** Every file stored under `prefix/`, in path order. */
+export async function listPrefix(db: WebDb, prefix: string): Promise<FileRecord[]> {
+  assertDataPath(prefix);
+  return db.getAll('files', subtreeRange(prefix));
 }
 
 /** Total bytes stored under `prefix/`. */

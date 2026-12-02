@@ -4,7 +4,8 @@ import { appApi, cameraApi, dbApi, licenseApi, settingsApi, storageApi } from '.
 import { eventsApi } from './events';
 import { brandingApi } from './media';
 import { notYet } from './notYet';
-import { qrApi } from './sessions';
+import { printApi } from './print';
+import { historyApi, qrApi, sessionsApi } from './sessions';
 import { templatesApi } from './templates';
 
 export { NOT_YET } from './notYet';
@@ -24,11 +25,11 @@ export function createWebApi(provide: ContextProvider = webContext): PhotoBoothA
     events: eventsApi(provide),
     templates: templatesApi(provide),
     printTemplates: notYet('printTemplates'),
-    sessions: notYet('sessions'),
+    sessions: sessionsApi(provide),
     camera: cameraApi(provide),
     qr: qrApi(provide),
-    print: notYet('print'),
-    history: notYet('history'),
+    print: printApi(provide),
+    history: historyApi(provide),
     diagnostics: notYet('diagnostics'),
     branding: brandingApi(provide),
     license: licenseApi(provide),

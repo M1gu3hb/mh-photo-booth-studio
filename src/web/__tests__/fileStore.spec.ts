@@ -1,3 +1,4 @@
+import { resolveObjectURL } from 'node:buffer';
 import { randomUUID } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
@@ -12,8 +13,8 @@ import {
   sizeOfPrefix,
   writeTx
 } from '../files/fileStore';
-import { cachedObjectUrl } from '../files/objectUrls';
-import { openWebDb, type WebDb } from '../db/schema';
+import { cachedObjectUrl, objectUrlFor } from '../files/objectUrls';
+import { openWebDb, type FileRecord, type WebDb } from '../db/schema';
 
 const bytesOf = async (blob: Blob): Promise<number[]> => [...new Uint8Array(await blob.arrayBuffer())];
 
@@ -128,5 +129,29 @@ describe('fileStore', () => {
     await removePrefix(db, 'templates/template_t');
     expect(cachedObjectUrl(path)).toBeUndefined();
     expect(await getObjectUrl(db, path)).toBeNull();
+  });
+
+  it('a newer version from another window replaces the cached URL; a raced older read never does', async () => {
+    const path = 'events/event_e/outputs/session_s/final.png';
+    await putFile(db, path, new Blob([new Uint8Array([1])], { type: 'image/png' }));
+    const first = (await getObjectUrl(db, path)) as string;
+    const old = (await db.get('files', path)) as FileRecord;
+
+    // Another window re-composes: its putInTx revoked nothing here, only the stored version changed.
+    const blob = new Blob([new Uint8Array([2])], { type: 'image/png' });
+    await db.put('files', { ...old, blob, updatedAt: '2999-01-01T00:00:00.000Z' });
+    const second = (await getObjectUrl(db, path)) as string;
+    expect(second).not.toBe(first);
+    expect(resolveObjectURL(first)).toBeUndefined();
+    expect(await bytesOf(resolveObjectURL(second) as Blob)).toEqual([2]);
+
+    // A read that fetched the old record before that write landed gets the newer URL, not the stale one.
+    expect(objectUrlFor(path, old.blob, old.updatedAt)).toBe(second);
+
+    // Deleted by another window: null, and the cached URL is released.
+    await db.delete('files', path);
+    expect(await getObjectUrl(db, path)).toBeNull();
+    expect(cachedObjectUrl(path)).toBeUndefined();
+    expect(resolveObjectURL(second)).toBeUndefined();
   });
 });
