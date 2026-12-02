@@ -68,6 +68,7 @@ export function bootstrap(): AppContext {
   const qr = new QRService(repos, storage);
   const print = new PrintService(repos, storage, {
     resolveAdapter: adapterForMethod,
+    getPrintSettings: () => settings.getPrintSettings(),
     listSystemPrinters: async (): Promise<PrinterInfo[]> => {
       const win = BrowserWindow.getAllWindows()[0];
       if (!win) return [];
@@ -75,7 +76,9 @@ export function bootstrap(): AppContext {
       return printers.map((p) => ({
         name: p.name,
         displayName: p.displayName || p.name,
-        isDefault: p.isDefault
+        isDefault: p.isDefault,
+        // Windows PRINTER_INFO_2.Status bits; other OSes use different codes.
+        ...(process.platform === 'win32' && typeof p.status === 'number' ? { status: p.status } : {})
       }));
     }
   });

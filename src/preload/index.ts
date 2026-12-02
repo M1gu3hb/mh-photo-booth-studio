@@ -10,7 +10,7 @@ import type { RemoteConnectionInfo } from '@shared/types/remote';
 import type { WebConfig } from '@shared/types/web';
 import type { VideoTemplateInput } from '@shared/types/videoTemplates';
 import type { CameraConfig } from '@shared/types/camera';
-import type { PrintRequest } from '@shared/types/print';
+import type { PrintRequest, PrintSettings, PrintTestRequest } from '@shared/types/print';
 import type { BrandingConfig } from '@shared/constants/branding';
 
 /**
@@ -99,7 +99,10 @@ const api: PhotoBoothApi = {
     test: (printerName: string) => ipcRenderer.invoke(IPC_CHANNELS.print.test, printerName),
     print: (request: PrintRequest) => ipcRenderer.invoke(IPC_CHANNELS.print.print, request),
     retry: (jobId: string) => ipcRenderer.invoke(IPC_CHANNELS.print.retry, jobId),
-    listJobs: (eventId: string) => ipcRenderer.invoke(IPC_CHANNELS.print.listJobs, eventId)
+    listJobs: (eventId: string) => ipcRenderer.invoke(IPC_CHANNELS.print.listJobs, eventId),
+    getSettings: () => ipcRenderer.invoke(IPC_CHANNELS.print.getSettings),
+    setSettings: (patch: Partial<PrintSettings>) => ipcRenderer.invoke(IPC_CHANNELS.print.setSettings, patch),
+    printTest: (request: PrintTestRequest) => ipcRenderer.invoke(IPC_CHANNELS.print.printTest, request)
   },
   history: {
     archive: (sessionId: string) => ipcRenderer.invoke(IPC_CHANNELS.history.archive, sessionId),

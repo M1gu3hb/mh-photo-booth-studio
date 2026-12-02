@@ -135,7 +135,8 @@ export function DiagnosticsScreen() {
               <Button variant="secondary" icon="camera" onClick={() => navigate('/configuracion')}>
                 Probar cámara
               </Button>
-              <Button variant="secondary" icon="print" onClick={() => navigate('/impresion')}>
+              {/* The printer card (with "Imprimir hoja de prueba") lives in Configuración. */}
+              <Button variant="secondary" icon="print" onClick={() => navigate('/configuracion')}>
                 Probar impresión
               </Button>
               <Button icon="check" onClick={() => void markReady()}>

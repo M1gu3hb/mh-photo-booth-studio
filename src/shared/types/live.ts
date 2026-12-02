@@ -4,6 +4,14 @@
  */
 export type LiveSessionPhase = 'idle' | 'countdown' | 'capturing' | 'flash' | 'composing' | 'review';
 
+/**
+ * Print state of the CURRENT session, so the public view / phone can show
+ * "Imprimiendo…" / "Ya se imprimió" and stop offering Imprimir:
+ * idle = not printed yet; printing = in flight; sent = reached the Windows
+ * printer queue; saved = only saved as an image (no printer); failed.
+ */
+export type LivePrintStatus = 'idle' | 'printing' | 'sent' | 'saved' | 'failed';
+
 export interface LiveSessionState {
   phase: LiveSessionPhase;
   /** 0-based index of the photo being captured. */
@@ -18,6 +26,8 @@ export interface LiveSessionState {
   folio: string | null;
   /** Auto mode variant: show the QR screen instead of print/next buttons. */
   qrInsteadOfPrint: boolean;
+  /** Print state of the current session (guest 'print' works once per session). */
+  printStatus: LivePrintStatus;
   /** Device the photo session is using (dual mode) so the public view mirrors it. */
   cameraDeviceId: string | null;
   /** Horizontal-flip (mirror) state of the photo camera, so the public view matches. */

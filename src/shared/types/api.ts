@@ -20,7 +20,13 @@ import type {
 } from '@shared/types/printTemplates';
 import type { SessionStartResult } from '@shared/types/session';
 import type { CameraConfig } from '@shared/types/camera';
-import type { PrinterInfo, PrintRequest } from '@shared/types/print';
+import type {
+  PrinterInfo,
+  PrintRequest,
+  PrintSettings,
+  PrintTestRequest,
+  PrintTestResult
+} from '@shared/types/print';
 import type { PrintJobRecord } from '@shared/types/entities';
 import type { DiagnosticsReport } from '@shared/types/diagnostics';
 import type { BrandingConfig } from '@shared/constants/branding';
@@ -125,6 +131,11 @@ export interface PhotoBoothApi {
     print: (request: PrintRequest) => Promise<Result<PrintJobRecord>>;
     retry: (jobId: string) => Promise<Result<PrintJobRecord>>;
     listJobs: (eventId: string) => Promise<Result<PrintJobRecord[]>>;
+    /** Persistent printer settings used by quick print / live 'print' / reprint. */
+    getSettings: () => Promise<Result<PrintSettings>>;
+    setSettings: (patch: Partial<PrintSettings>) => Promise<Result<PrintSettings>>;
+    /** Prints a test sheet with the saved settings (Configuración → Impresora). */
+    printTest: (request: PrintTestRequest) => Promise<Result<PrintTestResult>>;
   };
   history: {
     archive: (sessionId: string) => Promise<Result<SessionRecord>>;

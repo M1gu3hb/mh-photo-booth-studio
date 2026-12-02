@@ -5,6 +5,7 @@ import { useRotatedVideoStyle } from '@renderer/hooks/useRotatedVideoStyle';
 import { normalizeRotation, normalizeZoom } from '@renderer/lib/camera/rotation';
 import { useBranding } from '@renderer/theme/ThemeProvider';
 import { useEvents } from '@renderer/state/EventsProvider';
+import { publicPrintMessage } from '@shared/lib/livePrint';
 import type { LiveSessionState } from '@shared/types/live';
 import './publicview.css';
 
@@ -80,25 +81,36 @@ export function PublicViewScreen() {
   }, []);
 
   const qrOnly = Boolean(state?.qrInsteadOfPrint);
-  const primaryAction = useCallback(() => {
+  // Older senders do not broadcast it: treat as not printed yet.
+  const printStatus = state?.printStatus ?? 'idle';
+  // Each session prints at most once from here (the operator can reprint).
+  const canPrint = auto && phase === 'review' && !qrOnly && printStatus === 'idle';
+  const printNote = phase === 'review' ? publicPrintMessage(printStatus) : null;
+
+  // Tap anywhere: start (idle) or "Siguiente" (QR mode). It NEVER prints —
+  // printing needs the explicit Imprimir button or the button box key.
+  const backgroundTap = useCallback(() => {
     if (!auto) return;
     if (phase === 'idle') sendCommand('start');
-    else if (phase === 'review') sendCommand(qrOnly ? 'finalize' : 'print');
+    else if (phase === 'review' && qrOnly) sendCommand('finalize');
   }, [auto, phase, qrOnly, sendCommand]);
 
-  // Button box / touchscreen: Enter or Space = primary action, P = print.
+  // Button box / touchscreen: Enter or Space = primary action (prints once in
+  // review), P = print. A held key (e.repeat) never fires again.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.repeat) return;
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
-        primaryAction();
-      } else if (e.key.toLowerCase() === 'p' && auto && phase === 'review') {
+        if (canPrint) sendCommand('print');
+        else backgroundTap();
+      } else if (e.key.toLowerCase() === 'p' && canPrint) {
         sendCommand('print');
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [primaryAction, auto, phase, sendCommand]);
+  }, [backgroundTap, canPrint, sendCommand]);
 
   const cameraNode = camera.isMock ? (
     <div className="pb-public__mock">
@@ -172,7 +184,7 @@ export function PublicViewScreen() {
       className="pb-public"
       role="button"
       tabIndex={0}
-      onClick={primaryAction}
+      onClick={backgroundTap}
       onKeyDown={() => undefined}
     >
       <div className="pb-public__stage">
@@ -254,16 +266,24 @@ export function PublicViewScreen() {
               </button>
             ) : (
               <div className="pb-public__btnrow">
-                <button
-                  type="button"
-                  className="pb-public__btn"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    sendCommand('print');
-                  }}
-                >
-                  <Icon name="print" size={26} /> Imprimir
-                </button>
+                {canPrint ? (
+                  <button
+                    type="button"
+                    className="pb-public__btn"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      sendCommand('print');
+                    }}
+                  >
+                    <Icon name="print" size={26} /> Imprimir
+                  </button>
+                ) : (
+                  printNote && (
+                    <span className="pb-public__hint" aria-live="polite">
+                      {printNote}
+                    </span>
+                  )
+                )}
                 <button
                   type="button"
                   className="pb-public__btn pb-public__btn--ghost"
@@ -277,7 +297,9 @@ export function PublicViewScreen() {
               </div>
             )
           ) : (
-            <span className="pb-public__hint">¡Tu foto está lista!</span>
+            <span className="pb-public__hint" aria-live="polite">
+              {printNote ?? '¡Tu foto está lista!'}
+            </span>
           ))}
       </footer>
     </div>

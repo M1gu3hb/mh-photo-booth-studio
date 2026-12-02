@@ -15,6 +15,7 @@ function makeState(over: Partial<LiveSessionState> = {}): LiveSessionState {
     qrDataUrl: null,
     folio: null,
     qrInsteadOfPrint: false,
+    printStatus: 'idle',
     cameraDeviceId: null,
     mirrored: false,
     rotation: 0,

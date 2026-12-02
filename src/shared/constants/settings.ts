@@ -24,7 +24,13 @@ export const SETTING_KEYS = {
   licenseActivatedAt: 'license_activated_at',
   licenseEdition: 'license_edition',
   webSiteUrl: 'web_site_url',
-  webApiKey: 'web_api_key'
+  webApiKey: 'web_api_key',
+  // Printer (Configuración → Impresora). Used by quick print, the live 'print'
+  // command, History reprint, the test sheet and Diagnostics.
+  printPrinterName: 'print_printer_name',
+  printMethod: 'print_method',
+  printLayoutMode: 'print_layout_mode',
+  printPaperSource: 'print_paper_source'
 } as const;
 
 export const SETTINGS_DEFAULTS = {

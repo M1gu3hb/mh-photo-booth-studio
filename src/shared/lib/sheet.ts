@@ -1,5 +1,19 @@
 import type { SlotBox } from '@shared/lib/fit';
 
+export interface SheetSpacing {
+  margin: number;
+  gap: number;
+}
+
+/**
+ * Margin + gap used by the Print Sheet Builder (tight packing so strips fill the
+ * sheet). Shared so the quick-print resolver predicts the exact same cells.
+ */
+export function sheetSpacing(sheetW: number, sheetH: number): SheetSpacing {
+  const short = Math.min(sheetW, sheetH);
+  return { margin: Math.round(short * 0.02), gap: Math.round(short * 0.012) };
+}
+
 /**
  * Arranges `count` cells in a single row across a sheet, honoring margin and
  * gap. Used by the Print Sheet Builder to place strips/sessions side by side

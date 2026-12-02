@@ -166,6 +166,7 @@
 
 .pb-public__btnrow {
   display: flex;
+  align-items: center;
   gap: clamp(1rem, 3vw, 2.4rem);
 }
 

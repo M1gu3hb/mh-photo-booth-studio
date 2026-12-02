@@ -16,7 +16,17 @@ import {
 import { useEvents } from '@renderer/state/EventsProvider';
 import { buildSheet } from '@renderer/lib/composition/buildSheet';
 import { PrintTemplateEditor } from '@renderer/components/print/PrintTemplateEditor';
-import { PAPER_SIZES, PRINT_METHODS, SHEET_LAYOUTS, MAX_PRINT_COPIES } from '@shared/constants/print';
+import { describePrintError, describePrintJob, printJobStatusLabel } from '@renderer/lib/print/printOutcome';
+import { classifyPrinter } from '@shared/lib/printerKind';
+import {
+  PAPER_SIZES,
+  PRINT_METHODS,
+  SHEET_LAYOUTS,
+  MAX_PRINT_COPIES,
+  PRINT_TIMEOUT_CODE,
+  PRINTER_STATUS_WARNING_CODE
+} from '@shared/constants/print';
+import { clampCopies } from '@shared/lib/printPlan';
 import type { PrinterInfo, PrintMethod, Orientation } from '@shared/types/print';
 import type {
   SessionRecord,
@@ -39,6 +49,12 @@ const STATUS_TONE: Record<PrintJobStatus, StatusTone> = {
   canceled: 'warning'
 };
 
+/** A driver timeout (may still print) or a Windows printer warning is amber, not green/red. */
+function jobTone(job: PrintJobRecord): StatusTone {
+  if (job.errorCode === PRINT_TIMEOUT_CODE || job.errorCode === PRINTER_STATUS_WARNING_CODE) return 'warning';
+  return STATUS_TONE[job.status];
+}
+
 export function PrintScreen() {
   const navigate = useNavigate();
   const { activeEvent } = useEvents();
@@ -51,6 +67,8 @@ export function PrintScreen() {
   const [loading, setLoading] = useState(true);
 
   const [printerName, setPrinterName] = useState<string>('');
+  /** Printer saved in Configuración → Impresora that Windows does not list now. */
+  const [missingPrinter, setMissingPrinter] = useState<string | null>(null);
   const [method, setMethod] = useState<PrintMethod>('image');
   const [paperKey, setPaperKey] = useState('4x6');
   const [orientation, setOrientation] = useState<Orientation>('portrait');
@@ -90,10 +108,11 @@ export function PrintScreen() {
     }
     let on = true;
     void (async () => {
-      const [sess, prn, tpls] = await Promise.all([
+      const [sess, prn, tpls, cfg] = await Promise.all([
         window.photoBooth.sessions.listForEvent(eventId),
         window.photoBooth.print.listPrinters(),
-        window.photoBooth.templates.list()
+        window.photoBooth.templates.list(),
+        window.photoBooth.print.getSettings()
       ]);
       if (!on) return;
       if (tpls.ok) setTemplates(tpls.data);
@@ -111,12 +130,21 @@ export function PrintScreen() {
       }
       if (prn.ok) {
         setPrinters(prn.data);
-        const def = prn.data.find((p) => p.isDefault) ?? prn.data[0];
-        if (def) setPrinterName(def.name);
+        // Saved printer first (Configuración → Impresora); never preselect a
+        // virtual/thermal one (e.g. a POS-58 receipt printer set as default).
+        // A configured printer that is not connected is NOT silently swapped for
+        // another one (a laser passes the name heuristic): preselect none + notice.
+        const saved = cfg.ok ? cfg.data.printerName : null;
+        const savedInstalled = saved !== null && prn.data.some((p) => p.name === saved);
+        const photo = prn.data.filter((p) => classifyPrinter(p.name) === 'photo');
+        const fallback = photo.find((p) => p.isDefault) ?? photo[0] ?? null;
+        setPrinterName(saved ? (savedInstalled ? saved : '') : (fallback?.name ?? ''));
+        setMissingPrinter(saved && !savedInstalled ? saved : null);
       }
+      if (cfg.ok && cfg.data.method === 'windows' && cfg.data.printerName) setMethod('windows');
       await refreshJobs();
       if (on) {
-        setCopies(activeEvent?.defaultCopies ?? 1);
+        setCopies(clampCopies(activeEvent?.defaultCopies ?? 1));
         setLoading(false);
       }
     })();
@@ -241,13 +269,11 @@ export function PrintScreen() {
         sheetWidth: sheet.width,
         sheetHeight: sheet.height
       });
-      if (result.ok) {
-        const job = result.data;
-        if (job.status === 'completed') notify({ tone: 'success', title: 'Impresión enviada', message: `${job.copies} copia(s) · ${job.method}` });
-        else notify({ tone: 'danger', title: 'La impresión falló', message: job.errorMessage ?? 'Reintenta desde la cola.' });
-      } else {
-        notify({ tone: 'danger', title: 'No se pudo imprimir', message: result.error.userMessage });
-      }
+      notify(
+        result.ok
+          ? describePrintJob(result.data, 'print', method === 'image' ? { reason: 'export' } : undefined)
+          : describePrintError(result.error, 'print')
+      );
       await refreshJobs();
     } finally {
       setPrinting(false);
@@ -267,13 +293,7 @@ export function PrintScreen() {
 
   async function handleRetry(jobId: string) {
     const r = await window.photoBooth.print.retry(jobId);
-    if (r.ok) {
-      notify({
-        tone: r.data.status === 'completed' ? 'success' : 'danger',
-        title: r.data.status === 'completed' ? 'Reintento exitoso' : 'El reintento falló',
-        message: r.data.errorMessage ?? undefined
-      });
-    }
+    notify(r.ok ? describePrintJob(r.data, 'print') : describePrintError(r.error, 'print'));
     await refreshJobs();
   }
 
@@ -410,10 +430,22 @@ export function PrintScreen() {
               onChange={(e) => setPrinterName(e.target.value)}
               options={
                 printers.length > 0
-                  ? printers.map((p) => ({ value: p.name, label: p.displayName }))
+                  ? [
+                      { value: '', label: 'Elige una impresora…' },
+                      ...printers.map((p) => ({
+                        value: p.name,
+                        label: `${p.displayName}${classifyPrinter(p.name) === 'photo' ? '' : ' · no apta para fotos'}`
+                      }))
+                    ]
                   : [{ value: '', label: 'Sin impresoras detectadas' }]
               }
             />
+            {missingPrinter && !printerName && (
+              <p className="pb-printcfg__hint">
+                <Icon name="warning" size={14} /> No se encuentra "{missingPrinter}" (la de Configuración →
+                Impresora). Conéctala o elige otra aquí.
+              </p>
+            )}
             <Select
               label="Método"
               value={method}
@@ -450,7 +482,7 @@ export function PrintScreen() {
               min={1}
               max={MAX_PRINT_COPIES}
               value={copies}
-              onChange={(e) => setCopies(Math.max(1, Number(e.target.value)))}
+              onChange={(e) => setCopies(clampCopies(Number(e.target.value)))}
             />
             <PrimaryButton
               icon="print"
@@ -474,10 +506,13 @@ export function PrintScreen() {
               {jobs.map((job) => (
                 <li key={job.id} className="pb-jobs__item">
                   <div className="pb-jobs__meta">
-                    <StatusBadge tone={STATUS_TONE[job.status]}>{job.status}</StatusBadge>
+                    <StatusBadge tone={jobTone(job)}>{printJobStatusLabel(job)}</StatusBadge>
                     <span>
                       {job.paperSize} · {job.layout} · {job.copies}× · {job.method}
+                      {job.printerName ? ` · ${job.printerName}` : ''}
                     </span>
+                    {(job.status === 'failed' || job.errorCode === PRINTER_STATUS_WARNING_CODE) &&
+                      job.errorMessage && <span className="pb-jobs__error">{job.errorMessage}</span>}
                   </div>
                   {job.status === 'failed' && (
                     <Button size="sm" variant="secondary" icon="retry" onClick={() => void handleRetry(job.id)}>

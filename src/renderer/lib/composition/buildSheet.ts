@@ -1,5 +1,6 @@
 import { computeDrawRect } from '@shared/lib/fit';
 import { computePrintCells, type PrintLayoutMode, type NormalizedSlot } from '@shared/lib/printLayout';
+import { sheetSpacing } from '@shared/lib/sheet';
 import { paperByKey } from '@shared/constants/print';
 import { loadImage, canvasBytes } from './loadImage';
 
@@ -31,8 +32,7 @@ export async function buildSheet(input: BuildSheetInput): Promise<BuildSheetOutp
     [width, height] = [height, width];
   }
   // Tight packing: small margin + gap so strips fill the sheet (no wasted paper).
-  const margin = Math.round(Math.min(width, height) * 0.02);
-  const gap = Math.round(Math.min(width, height) * 0.012);
+  const { margin, gap } = sheetSpacing(width, height);
   const mode: PrintLayoutMode = input.mode ?? 'grid';
 
   // How many cells this layout has, so we only load the strips we need.

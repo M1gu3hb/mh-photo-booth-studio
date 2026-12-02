@@ -3,6 +3,8 @@ import { DEFAULT_BRANDING, type BrandingConfig } from '@shared/constants/brandin
 import type { UpdatableSettings } from '@shared/types/settings';
 import type { CameraConfig, CameraKind } from '@shared/types/camera';
 import type { LicenseStatus } from '@shared/types/license';
+import type { PrintSettings } from '@shared/types/print';
+import { normalizePrintSettings } from '@shared/lib/printPlan';
 import type { SettingsRepository } from '../database/repositories';
 
 type SettingValues = {
@@ -71,6 +73,25 @@ export class SettingsService {
     this.repo.set(SETTING_KEYS.cameraKind, kind);
     this.repo.set(SETTING_KEYS.cameraDeviceId, config.deviceId ?? '');
     this.repo.set(SETTING_KEYS.cameraLabel, config.label ?? '');
+  }
+
+  /** Printer configuration (Configuración → Impresora). Corrupt values → safe defaults. */
+  getPrintSettings(): PrintSettings {
+    return normalizePrintSettings({
+      printerName: this.repo.get(SETTING_KEYS.printPrinterName),
+      method: this.repo.get(SETTING_KEYS.printMethod),
+      layoutMode: this.repo.get(SETTING_KEYS.printLayoutMode),
+      paperSource: this.repo.get(SETTING_KEYS.printPaperSource)
+    });
+  }
+
+  /** Persists an already-validated patch (see parsePrintSettingsPatch) and returns the result. */
+  setPrintSettings(patch: Partial<PrintSettings>): PrintSettings {
+    if (patch.printerName !== undefined) this.repo.set(SETTING_KEYS.printPrinterName, patch.printerName ?? '');
+    if (patch.method !== undefined) this.repo.set(SETTING_KEYS.printMethod, patch.method);
+    if (patch.layoutMode !== undefined) this.repo.set(SETTING_KEYS.printLayoutMode, patch.layoutMode);
+    if (patch.paperSource !== undefined) this.repo.set(SETTING_KEYS.printPaperSource, patch.paperSource);
+    return this.getPrintSettings();
   }
 
   getBranding(): BrandingConfig {

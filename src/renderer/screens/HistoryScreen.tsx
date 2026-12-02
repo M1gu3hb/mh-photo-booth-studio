@@ -12,7 +12,7 @@ import {
   useToast
 } from '@renderer/components/ui';
 import { useEvents } from '@renderer/state/EventsProvider';
-import { buildSheet } from '@renderer/lib/composition/buildSheet';
+import { useSessionPrint } from '@renderer/hooks/useSessionPrint';
 import type { SessionRecord, VideoRecord } from '@shared/types/entities';
 import './history.css';
 
@@ -42,7 +42,7 @@ export function HistoryScreen() {
   const [thumbs, setThumbs] = useState<Map<string, string>>(new Map());
   const [loading, setLoading] = useState(true);
   const [archiveTarget, setArchiveTarget] = useState<SessionRecord | null>(null);
-  const [busyId, setBusyId] = useState<string | null>(null);
+  const sessionPrint = useSessionPrint();
   const [qrModal, setQrModal] = useState<QrModalState | null>(null);
   const [qrLoadingId, setQrLoadingId] = useState<string | null>(null);
 
@@ -114,42 +114,10 @@ export function HistoryScreen() {
     }
   }
 
+  /** Same print path as Sesión "Imprimir" (saved printer, 4×6 layout, copies, honest toast). */
   async function reprint(session: SessionRecord) {
     if (!activeEvent) return;
-    setBusyId(session.id);
-    try {
-      const finalRes = await window.photoBooth.sessions.getFinal(session.id);
-      if (!finalRes.ok) {
-        notify({ tone: 'danger', title: 'No se pudo reimprimir', message: finalRes.error.userMessage });
-        return;
-      }
-      const sheet = await buildSheet({ finalUrls: [finalRes.data], paperKey: '4x6', orientation: 'portrait', cellCount: 1 });
-      const res = await window.photoBooth.print.print({
-        eventId: activeEvent.id,
-        sessionId: session.id,
-        sheetSessions: [session.id],
-        printerName: null,
-        method: 'image',
-        paperSize: '4x6',
-        orientation: 'portrait',
-        layout: '1-up',
-        copies: activeEvent.defaultCopies,
-        sheetBytes: sheet.png,
-        sheetWidth: sheet.width,
-        sheetHeight: sheet.height
-      });
-      if (res.ok) {
-        notify({
-          tone: res.data.status === 'completed' ? 'success' : 'danger',
-          title: res.data.status === 'completed' ? 'Reimpresión creada' : 'La reimpresión falló',
-          message: `Nuevo trabajo · ${res.data.copies} copia(s)`
-        });
-      } else {
-        notify({ tone: 'danger', title: 'No se pudo reimprimir', message: res.error.userMessage });
-      }
-    } finally {
-      setBusyId(null);
-    }
+    await sessionPrint.print({ event: activeEvent, sessionId: session.id, kind: 'reprint' });
   }
 
   async function exportSession(session: SessionRecord) {
@@ -230,10 +198,10 @@ export function HistoryScreen() {
                       size="sm"
                       variant="ghost"
                       icon="reprint"
-                      disabled={busyId === item.session.id}
+                      disabled={sessionPrint.isPrinting}
                       onClick={() => void reprint(item.session)}
                     >
-                      Reimprimir
+                      {sessionPrint.busyId === item.session.id ? 'Imprimiendo…' : 'Reimprimir'}
                     </Button>
                     <Button size="sm" variant="ghost" icon="folder" onClick={() => void openOriginals(item.session)}>
                       Originales

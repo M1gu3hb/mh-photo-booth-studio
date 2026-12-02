@@ -11,6 +11,7 @@ import {
 } from '@renderer/components/ui';
 import { useSettings } from '@renderer/hooks/useSettings';
 import { CameraSettingsCard } from '@renderer/components/settings/CameraSettingsCard';
+import { PrinterSettingsCard } from '@renderer/components/settings/PrinterSettingsCard';
 import { BrandingCard } from '@renderer/components/settings/BrandingCard';
 import { RemoteControlCard } from '@renderer/components/settings/RemoteControlCard';
 import { AboutCard } from '@renderer/components/settings/AboutCard';
@@ -134,6 +135,8 @@ export function SettingsScreen() {
       </Card>
 
       <CameraSettingsCard />
+
+      <PrinterSettingsCard />
 
       <Card title="Pantalla" icon="fullscreen">
         <Toggle

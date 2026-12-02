@@ -7,12 +7,15 @@ import type { Repositories } from '../database/repositories';
 import type { StorageService } from '../storage/StorageService';
 import type { SettingsService } from '../settings/SettingsService';
 import type { EventService } from '../events/EventService';
+import { printerStatusWarning } from '@shared/lib/printerStatus';
+import { evaluatePrinterCheck } from './printerCheck';
 
 const GB = 1024 * 1024 * 1024;
 const ROOT_FOLDERS = ['database', 'templates', 'events', 'logs', 'backups', 'exports'];
 
 export interface DiagnosticsDeps {
-  listPrinters: () => Promise<{ name: string }[]>;
+  /** `status` = Windows printer status bits when known (see printerStatus.ts). */
+  listPrinters: () => Promise<{ name: string; status?: number }[]>;
   appInfo: { version: string; platform: string; environment: string };
 }
 
@@ -88,12 +91,14 @@ export class DiagnosticsService {
       detail: camera.kind === 'mock' ? 'Cámara simulada (mock)' : (camera.label ?? 'Predeterminada')
     });
 
-    checks.push({
-      key: 'printer',
-      label: 'Impresora',
-      status: printers.length > 0 ? 'ok' : 'warn',
-      detail: printers.length > 0 ? `${printers.length} detectada(s)` : 'Sin impresora (puedes exportar imagen/PDF)'
-    });
+    const printSettings = this.settings.getPrintSettings();
+    const configured = printers.find((p) => p.name === printSettings.printerName);
+    const printerCheck = evaluatePrinterCheck(
+      printSettings,
+      printers.map((p) => p.name),
+      configured ? printerStatusWarning(configured.name, configured.status) : null
+    );
+    checks.push({ key: 'printer', label: 'Impresora', ...printerCheck });
 
     checks.push({
       key: 'event',

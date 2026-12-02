@@ -4,7 +4,6 @@ import {
   Card,
   Button,
   PrimaryButton,
-  DangerButton,
   EmptyState,
   ErrorState,
   StatusBadge,
@@ -23,7 +22,8 @@ import { useRotatedVideoStyle } from '@renderer/hooks/useRotatedVideoStyle';
 import { nextRotation, normalizeRotation, normalizeZoom } from '@renderer/lib/camera/rotation';
 import { playBeep, playShutter } from '@renderer/lib/sound';
 import { composeSession, CompositionError } from '@renderer/lib/composition/composeSession';
-import { buildSheet } from '@renderer/lib/composition/buildSheet';
+import { useLivePrint, type PrintSource } from '@renderer/hooks/useLivePrint';
+import { ReviewActions } from '@renderer/components/session/ReviewActions';
 import { eventTypeLabel } from '@shared/constants/eventTypes';
 import type { SessionStartResult } from '@shared/types/session';
 import type { CameraErrorInfo } from '@renderer/lib/camera/types';
@@ -71,7 +71,6 @@ export function SessionScreen({ embedded = false, cameraOverride = null }: Sessi
   const ready = Boolean(activeEvent && activeEvent.templateId);
   const camera = useCamera(ready, cameraOverride);
   const cameraReady = camera.status === 'ready';
-  const [printingQuick, setPrintingQuick] = useState(false);
 
   // Fase 14 — public view (second monitor) + automatic mode.
   const [autoMode, setAutoMode] = useState(false);
@@ -130,6 +129,9 @@ export function SessionScreen({ embedded = false, cameraOverride = null }: Sessi
   const [working, setWorking] = useState(false);
   const capturesRef = useRef<(string | null)[]>([]);
   const cancelledRef = useRef(false);
+  // One print path for the button, the live 'print' command and History reprint;
+  // a guest/phone 'print' prints each session at most once.
+  const livePrint = useLivePrint(session?.session.id ?? null);
 
   useEffect(() => {
     cancelledRef.current = false;
@@ -176,6 +178,7 @@ export function SessionScreen({ embedded = false, cameraOverride = null }: Sessi
       qrDataUrl: mode === 'review' ? publish.qrDataUrl : null,
       folio: mode === 'review' ? publish.folio : null,
       qrInsteadOfPrint,
+      printStatus: livePrint.status,
       cameraDeviceId: cameraOverride?.deviceId ?? null,
       mirrored: mirror,
       rotation,
@@ -194,6 +197,7 @@ export function SessionScreen({ embedded = false, cameraOverride = null }: Sessi
     activeEvent,
     publish,
     qrInsteadOfPrint,
+    livePrint.status,
     cameraOverride,
     mirror,
     rotation,
@@ -209,8 +213,9 @@ export function SessionScreen({ embedded = false, cameraOverride = null }: Sessi
       // starting from review overwrites the previous result → infinite sessions).
       if (command === 'start' && (mode === 'setup' || mode === 'review') && cameraReady && !working) {
         void startSession();
-      } else if (command === 'print' && mode === 'review' && composed && !printingQuick) {
-        void quickPrint();
+      } else if (command === 'print' && mode === 'review' && composed) {
+        // Once per session; repeats are ignored with a toast (see useLivePrint).
+        void quickPrint('guest');
       } else if (command === 'finalize' && mode === 'review') {
         finalize();
       } else if (command === 'retake' && mode === 'review') {
@@ -438,42 +443,9 @@ export function SessionScreen({ embedded = false, cameraOverride = null }: Sessi
     setMode('setup');
   }
 
-  async function quickPrint() {
+  async function quickPrint(source: PrintSource) {
     if (!session || !activeEvent) return;
-    setPrintingQuick(true);
-    try {
-      const finalRes = await window.photoBooth.sessions.getFinal(session.session.id);
-      if (!finalRes.ok) {
-        notify({ tone: 'danger', title: 'No se pudo imprimir', message: finalRes.error.userMessage });
-        return;
-      }
-      const sheet = await buildSheet({ finalUrls: [finalRes.data], paperKey: '4x6', orientation: 'portrait', cellCount: 1 });
-      const res = await window.photoBooth.print.print({
-        eventId: activeEvent.id,
-        sessionId: session.session.id,
-        sheetSessions: [session.session.id],
-        printerName: null,
-        method: 'image',
-        paperSize: '4x6',
-        orientation: 'portrait',
-        layout: '1-up',
-        copies: activeEvent.defaultCopies,
-        sheetBytes: sheet.png,
-        sheetWidth: sheet.width,
-        sheetHeight: sheet.height
-      });
-      if (res.ok) {
-        notify({
-          tone: res.data.status === 'completed' ? 'success' : 'danger',
-          title: res.data.status === 'completed' ? 'Impresión lista' : 'La impresión falló',
-          message: `${activeEvent.defaultCopies} copia(s) · ${res.data.method}`
-        });
-      } else {
-        notify({ tone: 'danger', title: 'No se pudo imprimir', message: res.error.userMessage });
-      }
-    } finally {
-      setPrintingQuick(false);
-    }
+    await livePrint.print({ event: activeEvent, sessionId: session.session.id, kind: 'print' }, source);
   }
 
   function finalize() {
@@ -662,10 +634,6 @@ export function SessionScreen({ embedded = false, cameraOverride = null }: Sessi
               )}
             </div>
           )}
-          <p className="pb-review__note">
-            La imagen final y los originales se guardaron en la carpeta del evento. La impresión llega
-            en la siguiente etapa.
-          </p>
           {/* Manual mode: the QR stays on the public view until the operator
               advances — make that explicit so nobody wonders when it clears. */}
           {!autoMode && publicOpen && publish.status === 'done' && publish.qrDataUrl && (
@@ -674,27 +642,17 @@ export function SessionScreen({ embedded = false, cameraOverride = null }: Sessi
               cuando el invitado termine de escanearlo.
             </p>
           )}
-          <div className="pb-review__actions">
-            <DangerButton icon="retry" onClick={() => void repeatSession()}>
-              Repetir sesión
-            </DangerButton>
-            <Button
-              variant="secondary"
-              icon="print"
-              disabled={!composed || printingQuick}
-              onClick={() => void quickPrint()}
-            >
-              Imprimir ({activeEvent.defaultCopies})
-            </Button>
-            {!inEventMode && (
-              <Button variant="ghost" icon="print" onClick={() => navigate('/impresion')}>
-                Más opciones
-              </Button>
-            )}
-            <PrimaryButton icon="check" onClick={finalize}>
-              {!autoMode && publish.status === 'done' && publish.qrDataUrl ? 'Siguiente' : 'Finalizar'}
-            </PrimaryButton>
-          </div>
+          <ReviewActions
+            directPrinter={livePrint.directPrinter}
+            copies={activeEvent.defaultCopies}
+            printing={livePrint.isPrinting}
+            canPrint={Boolean(composed)}
+            onPrint={() => void quickPrint('operator')}
+            onRepeat={() => void repeatSession()}
+            onMoreOptions={inEventMode ? null : () => navigate('/impresion')}
+            finalizeLabel={!autoMode && publish.status === 'done' && publish.qrDataUrl ? 'Siguiente' : 'Finalizar'}
+            onFinalize={finalize}
+          />
         </Card>
       </div>
     );

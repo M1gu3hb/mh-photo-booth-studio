@@ -73,7 +73,12 @@ export const IPC_CHANNELS = {
     test: 'print:test',
     print: 'print:print',
     retry: 'print:retry',
-    listJobs: 'print:listJobs'
+    listJobs: 'print:listJobs',
+    /** Persistent printer settings (Configuración → Impresora). */
+    getSettings: 'print:getSettings',
+    setSettings: 'print:setSettings',
+    /** Test sheet through the saved printer/method (no print_jobs row). */
+    printTest: 'print:printTest'
   },
   history: {
     archive: 'history:archive',
