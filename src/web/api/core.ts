@@ -4,6 +4,7 @@ import type { AppInfo } from '@shared/types/app';
 import type { AppSettings, UpdatableSettings } from '@shared/types/settings';
 import { DATA_ROOT_LABEL } from '../config';
 import { DB_VERSION } from '../db/schema';
+import { applyFullscreen } from '../display/fullscreen';
 import type { ContextProvider, WebContext } from '../context';
 import { asCameraConfig, validateSettingsUpdate } from '../services/settingsRules';
 import { call, callAfter } from './call';
@@ -37,28 +38,6 @@ export function appInfo(): AppInfo {
   };
 }
 
-const isFullscreen = (): boolean => typeof document !== 'undefined' && document.fullscreenElement !== null;
-
-/**
- * Enters or leaves fullscreen and resolves with the resulting state; never rejects.
- * Must be started synchronously from the click (user activation). Already
- * fullscreen → true without calling the API. Without activation the browser
- * refuses and the result is simply false (S5 adds the next-gesture retry).
- */
-export function applyFullscreen(enabled: boolean): Promise<boolean> {
-  if (typeof document === 'undefined') return Promise.resolve(false);
-  try {
-    if (enabled) {
-      if (isFullscreen()) return Promise.resolve(true);
-      return document.documentElement.requestFullscreen().then(isFullscreen, isFullscreen);
-    }
-    if (!isFullscreen()) return Promise.resolve(false);
-    return document.exitFullscreen().then(isFullscreen, isFullscreen);
-  } catch {
-    return Promise.resolve(isFullscreen());
-  }
-}
-
 function assembleSettings(ctx: WebContext): AppSettings {
   return { dataRoot: DATA_ROOT_LABEL, ...ctx.settings.getValues() };
 }
@@ -82,10 +61,10 @@ export function settingsApi(provide: ContextProvider): PhotoBoothApi['settings']
           throw err;
         });
       }
-      // Fullscreen applies immediately, as on desktop; started inside the toggle's click.
-      const applied =
-        partial.fullscreenDefault === undefined ? Promise.resolve(false) : applyFullscreen(partial.fullscreenDefault);
-      return callAfter(applied, provide, 'settings', (_isOn, ctx) => {
+      // Fullscreen applies immediately, as on desktop: started inside the toggle's click,
+      // and the save never waits for it (without activation it waits for the next tap).
+      if (partial.fullscreenDefault !== undefined) void applyFullscreen(partial.fullscreenDefault);
+      return call(provide, 'settings', (ctx) => {
         ctx.settings.update(partial);
         return assembleSettings(ctx);
       });

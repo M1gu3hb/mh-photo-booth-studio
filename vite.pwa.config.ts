@@ -47,6 +47,9 @@ function buildId(): string {
   return `${sha}${dirty}-${stamp}Z`;
 }
 
+/** One id per build: the app shows it in Diagnóstico and the service worker names its cache with it. */
+const BUILD_ID = buildId();
+
 /** The global ('/:path*') header block from vercel.json, so `vite preview` serves the production CSP. */
 function productionHeaders(): Record<string, string> {
   const vercel = JSON.parse(readFileSync(resolve(WEB, 'public/vercel.json'), 'utf8')) as {
@@ -69,10 +72,10 @@ export default defineConfig({
       '@main': resolve(ROOT, 'src/main')
     }
   },
-  plugins: [react(), pbsPwaPlugin()],
+  plugins: [react(), pbsPwaPlugin({ buildId: BUILD_ID, tokensPath: resolve(ROOT, 'src/renderer/styles/tokens.css') })],
   define: {
     __PBS_APP_VERSION__: JSON.stringify(`${pkg.version}-web`),
-    __PBS_BUILD_ID__: JSON.stringify(buildId())
+    __PBS_BUILD_ID__: JSON.stringify(BUILD_ID)
   },
   build: {
     outDir: resolve(ROOT, 'dist/pwa'),

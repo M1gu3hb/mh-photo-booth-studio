@@ -8,6 +8,7 @@ import { seedPosePacks } from './db/seed';
 import { attachLogStore } from './logging/logStore';
 import { WebEventsService } from './services/eventsService';
 import { WebPrintService } from './print/printService';
+import { WebPrintTemplatesService } from './services/printTemplatesService';
 import { WebQrService } from './services/qrService';
 import { WebSessionsService } from './services/sessionsService';
 import { WebTemplatesService } from './services/templatesService';
@@ -24,6 +25,7 @@ export interface WebContext {
   qr: WebQrService;
   sessions: WebSessionsService;
   print: WebPrintService;
+  printTemplates: WebPrintTemplatesService;
   /** Folio website publishing (the desktop WebService) and its queue. */
   web: WebUploadQueue;
   webRetry: WebRetryRunner;
@@ -67,6 +69,7 @@ export async function createWebContext(db: WebDb): Promise<WebContext> {
     qr: new WebQrService(db),
     sessions: new WebSessionsService(db),
     print: new WebPrintService(db, settings),
+    printTemplates: new WebPrintTemplatesService(db),
     ...webPublishing(db, kv)
   };
 }

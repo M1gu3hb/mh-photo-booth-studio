@@ -20,9 +20,24 @@ interface DirectoryPickerOptions {
   mode?: 'read' | 'readwrite';
 }
 
+/** Window Management API (Chrome/Edge ≥100): places the public screen on the second monitor. */
+interface PbsScreenDetailed {
+  isPrimary: boolean;
+  availLeft: number;
+  availTop: number;
+  availWidth: number;
+  availHeight: number;
+}
+
+interface PbsScreenDetails extends EventTarget {
+  readonly screens: PbsScreenDetailed[];
+  readonly currentScreen: PbsScreenDetailed;
+}
+
 interface Window {
   showSaveFilePicker?: (options?: SaveFilePickerOptions) => Promise<FileSystemFileHandle>;
   showDirectoryPicker?: (options?: DirectoryPickerOptions) => Promise<FileSystemDirectoryHandle>;
+  getScreenDetails?: () => Promise<PbsScreenDetails>;
 }
 
 /** User-Agent Client Hints (Chromium); used only for Acerca de. */

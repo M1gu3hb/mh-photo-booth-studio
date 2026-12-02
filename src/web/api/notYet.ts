@@ -36,7 +36,7 @@ const registry = new Set<string>();
 /**
  * API surface still answered by the NO_DISPONIBLE_WEB fallback: 'ns.*' is a whole
  * namespace, 'ns.method' a single method. Filled while createWebApi() runs; the
- * contract spec pins it, and at release it may only hold remote.* and
+ * contract spec pins it, and at release it may only hold remote.start/stop and
  * storage.pickDataRoot/setDataRoot.
  */
 export const NOT_YET: ReadonlySet<string> = registry;
@@ -44,10 +44,10 @@ export const NOT_YET: ReadonlySet<string> = registry;
 const SUBSCRIPTION = /^on[A-Z]/;
 const noop = (): void => undefined;
 
-function unsupportedCall(module: ErrorModule): () => Promise<Result<never>> {
+function unsupportedCall(module: ErrorModule, userMessage?: string): () => Promise<Result<never>> {
   return () =>
     run(module, () => {
-      throw unsupportedError(module);
+      throw unsupportedError(module, userMessage);
     });
 }
 
@@ -78,11 +78,15 @@ export function notYet<K extends Namespace>(ns: K): PhotoBoothApi[K] {
   ) as PhotoBoothApi[K];
 }
 
-/** One method of an otherwise implemented namespace that the web build does not offer. */
+/**
+ * One method of an otherwise implemented namespace that the web build does not offer.
+ * `userMessage` replaces the generic text with a more specific one (the phone remote).
+ */
 export function notYetMethod<K extends Namespace, M extends keyof PhotoBoothApi[K] & string>(
   ns: K,
-  method: M
+  method: M,
+  userMessage?: string
 ): PhotoBoothApi[K][M] {
   registry.add(`${ns}.${method}`);
-  return unsupportedCall(NAMESPACE_MODULE[ns]) as PhotoBoothApi[K][M];
+  return unsupportedCall(NAMESPACE_MODULE[ns], userMessage) as PhotoBoothApi[K][M];
 }

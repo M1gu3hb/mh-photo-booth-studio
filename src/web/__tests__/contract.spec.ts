@@ -17,18 +17,16 @@ const SUBSCRIPTIONS: Record<string, readonly string[]> = {
  * Pinned NOT_YET registry. A notYet namespace answers ANY method name, so neither
  * `satisfies PhotoBoothApi` nor the method check below can see a method missing
  * from it: implementing a namespace (or leaving one on the fallback) must show up
- * as an edit here. At release only remote.* and storage.pickDataRoot/setDataRoot remain.
+ * as an edit here. At release only remote.start/stop and storage.pickDataRoot/setDataRoot remain
+ * (remote.getInfo answers the stopped shape and remote.onInfo is a no-op, final spec §9).
  */
 const EXPECTED_NOT_YET = [
   'storage.pickDataRoot',
   'storage.setDataRoot',
-  'printTemplates.*',
-  'diagnostics.run',
   'videos.*',
   'videoTemplates.*',
-  'display.*',
-  'live.*',
-  'remote.*'
+  'remote.start',
+  'remote.stop'
 ];
 
 /** Every invokable `[namespace, method]` pair (event `*Channel` keys are push channels, not methods). */
