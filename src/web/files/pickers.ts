@@ -60,7 +60,8 @@ function dialogOutcome(err: unknown): null {
   throw err;
 }
 
-function downloadBlob(name: string, blob: Blob): void {
+/** Downloads `blob` as `name` through a hidden <a download> (no File System Access API). */
+export function downloadBlob(name: string, blob: Blob): void {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
@@ -80,9 +81,7 @@ function downloadBlob(name: string, blob: Blob): void {
  * or null when cancelled.
  */
 export function saveFile(name: string, mime: string, write: () => Promise<Blob> | Blob): Promise<string | null> {
-  // Bound so the call keeps `window` as its receiver (a detached call throws Illegal invocation).
-  const showSave = typeof window === 'undefined' ? undefined : window.showSaveFilePicker?.bind(window);
-  if (!showSave) {
+  if (!hasSavePicker()) {
     return Promise.resolve()
       .then(write)
       .then((blob) => {
@@ -90,23 +89,41 @@ export function saveFile(name: string, mime: string, write: () => Promise<Blob> 
         return name;
       });
   }
+  return openSaveTarget(name, mime).then(async (handle) => {
+    if (!handle) return null;
+    const blob = await write();
+    const writable = await handle.createWritable();
+    await writable.write(blob);
+    await writable.close();
+    return handle.name;
+  });
+}
+
+/** Whether the File System Access save dialog exists (Chrome/Edge desktop). */
+export function hasSavePicker(): boolean {
+  return typeof window !== 'undefined' && typeof window.showSaveFilePicker === 'function';
+}
+
+/** Whether the File System Access folder dialog exists (Chrome/Edge desktop). */
+export function hasDirectoryPicker(): boolean {
+  return typeof window !== 'undefined' && typeof window.showDirectoryPicker === 'function';
+}
+
+/**
+ * Opens the save dialog (invoked synchronously, inside the click's user activation)
+ * and resolves with the chosen file, or null when cancelled or unsupported. Large
+ * exports stream into handle.createWritable() instead of building one Blob.
+ */
+export function openSaveTarget(name: string, mime: string): Promise<FileSystemFileHandle | null> {
+  // Bound so the call keeps `window` as its receiver (a detached call throws Illegal invocation).
+  const showSave = typeof window === 'undefined' ? undefined : window.showSaveFilePicker?.bind(window);
+  if (!showSave) return Promise.resolve(null);
   const extension = name.includes('.') ? name.slice(name.lastIndexOf('.')) : '';
   const options: SaveFilePickerOptions = {
     suggestedName: name,
     types: extension ? [{ description: `Archivo ${extension}`, accept: { [mime]: [extension] } }] : undefined
   };
-  // Invoked synchronously here, inside the click's user activation.
-  const opened = (async () => showSave(options))();
-  return opened.then(
-    async (handle) => {
-      const blob = await write();
-      const writable = await handle.createWritable();
-      await writable.write(blob);
-      await writable.close();
-      return handle.name;
-    },
-    dialogOutcome
-  );
+  return (async () => showSave(options))().catch(dialogOutcome);
 }
 
 /** Asks for a writable folder (large event exports). Null when cancelled or unsupported. */

@@ -25,7 +25,13 @@ export const DB_NAME = 'mh-photo-booth-web';
 export const DB_VERSION = 1;
 
 /** Web-only extra fields (allowed ONLY on these two record kinds, final spec §4). */
-export type WebSessionRecord = SessionRecord & { origin?: 'web' | 'import' };
+/**
+ * Web-only session fields (never sent to the renderer or into a zip):
+ * - origin: 'web' = captured in this browser, 'import' = from an event zip (never re-published).
+ * - publishOnWeb: the final was composed while the event had web upload ON, so the
+ *   retry loop may publish it if the renderer's own publish never happened.
+ */
+export type WebSessionRecord = SessionRecord & { origin?: 'web' | 'import'; publishOnWeb?: boolean };
 export type WebUploadWebRecord = WebUploadRecord & { attempts?: number; nextAttemptAt?: string | null };
 
 /** One stored file, keyed by its desktop data-root-relative path (e.g. templates/template_<id>/template.png). */

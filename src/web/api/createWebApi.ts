@@ -1,12 +1,15 @@
 import type { PhotoBoothApi } from '@shared/types/api';
 import { webContext, type ContextProvider } from '../context';
+import { backupApi } from './backup';
 import { appApi, cameraApi, dbApi, licenseApi, settingsApi, storageApi } from './core';
+import { diagnosticsApi } from './diagnostics';
 import { eventsApi } from './events';
 import { brandingApi } from './media';
 import { notYet } from './notYet';
 import { printApi } from './print';
 import { historyApi, qrApi, sessionsApi } from './sessions';
 import { templatesApi } from './templates';
+import { webApi } from './web';
 
 export { NOT_YET } from './notYet';
 
@@ -30,11 +33,11 @@ export function createWebApi(provide: ContextProvider = webContext): PhotoBoothA
     qr: qrApi(provide),
     print: printApi(provide),
     history: historyApi(provide),
-    diagnostics: notYet('diagnostics'),
+    diagnostics: diagnosticsApi(provide),
     branding: brandingApi(provide),
     license: licenseApi(provide),
-    backup: notYet('backup'),
-    web: notYet('web'),
+    backup: backupApi(provide),
+    web: webApi(provide),
     videos: notYet('videos'),
     videoTemplates: notYet('videoTemplates'),
     display: notYet('display'),

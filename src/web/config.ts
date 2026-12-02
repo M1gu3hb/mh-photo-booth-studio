@@ -15,6 +15,12 @@ export const SIMPLE_UPLOAD_LIMIT = 3_500_000;
 /** Direct-to-Blob uploads above this size use multipart upload. */
 export const MULTIPART_THRESHOLD = 8_000_000;
 
+/** A direct-to-Blob upload is aborted after this base time plus the file at the minimum speed below. */
+export const DIRECT_UPLOAD_BASE_MS = 120_000;
+
+/** Slowest upload speed (bytes/s) still waited for before a direct upload is aborted. */
+export const DIRECT_UPLOAD_MIN_BYTES_PER_S = 50_000;
+
 /** Largest file the web build will publish (500 MiB). */
 export const MAX_UPLOAD_BYTES = 500 * 1024 * 1024;
 

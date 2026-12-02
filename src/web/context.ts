@@ -11,6 +11,8 @@ import { WebPrintService } from './print/printService';
 import { WebQrService } from './services/qrService';
 import { WebSessionsService } from './services/sessionsService';
 import { WebTemplatesService } from './services/templatesService';
+import { WebRetryRunner } from './web/retryRun';
+import { WebUploadQueue, type UploadQueueDeps } from './web/uploadQueue';
 
 /** Browser twin of the desktop AppContext (src/main/context.ts). */
 export interface WebContext {
@@ -22,6 +24,15 @@ export interface WebContext {
   qr: WebQrService;
   sessions: WebSessionsService;
   print: WebPrintService;
+  /** Folio website publishing (the desktop WebService) and its queue. */
+  web: WebUploadQueue;
+  webRetry: WebRetryRunner;
+}
+
+/** The publishing pair over one database; specs pass fake fetch/blob/clock deps. */
+export function webPublishing(db: WebDb, kv: KvSettings, deps: UploadQueueDeps = {}): Pick<WebContext, 'web' | 'webRetry'> {
+  const web = new WebUploadQueue(db, kv, deps);
+  return { web, webRetry: new WebRetryRunner(web, db, deps.now) };
 }
 
 export type ContextProvider = () => Promise<WebContext>;
@@ -55,7 +66,8 @@ export async function createWebContext(db: WebDb): Promise<WebContext> {
     templates: new WebTemplatesService(db),
     qr: new WebQrService(db),
     sessions: new WebSessionsService(db),
-    print: new WebPrintService(db, settings)
+    print: new WebPrintService(db, settings),
+    ...webPublishing(db, kv)
   };
 }
 

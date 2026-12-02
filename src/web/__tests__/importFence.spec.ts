@@ -27,7 +27,9 @@ const ALIASES: ReadonlyArray<[string, string]> = [
 const MAIN_ALLOWLIST = [
   'services/templates/validateTemplate.ts',
   'services/settings/SettingsService.ts',
-  'services/print/sheetHtml.ts'
+  'services/print/sheetHtml.ts',
+  // Pure retry selection + publish-file choice of the desktop WebService (type-only imports).
+  'services/web/uploadQueue.ts'
 ];
 const FORBIDDEN_PACKAGES = ['electron', 'better-sqlite3', 'adm-zip', 'ws', 'image-size'];
 /** The only npm packages browser code may import (dev tools such as fake-indexeddb or vite never ship). */

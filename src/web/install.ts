@@ -1,5 +1,6 @@
 import { createWebApi } from './api/createWebApi';
 import { webContext } from './context';
+import { startRetryLoop } from './web/retryLoop';
 
 /**
  * Installs the browser implementation of the preload bridge. main.tsx imports
@@ -18,3 +19,8 @@ Object.defineProperty(window, 'photoBooth', {
 // it on first run) begins now; every API method awaits the same promise, and a
 // failure reaches the screens as the STORAGE_UNAVAILABLE Result.
 void webContext().catch(() => undefined);
+
+// The upload queue drains from the operator window only, never from the #/publico popup.
+if (!window.location.hash.startsWith('#/publico')) {
+  startRetryLoop({ runner: () => webContext().then((ctx) => ctx.webRetry) });
+}

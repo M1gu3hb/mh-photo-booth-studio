@@ -38,9 +38,9 @@ export const outputsDir = (eventId: string, sessionId: string): string =>
 /** photo_NN.jpg (1-based, two digits), as savePhoto names originals. */
 export const photoFileName = (photoIndex: number): string => `photo_${String(photoIndex + 1).padStart(2, '0')}.jpg`;
 
-/** The record the renderer gets: the web-only `origin` field never leaves storage. */
+/** The record the renderer gets: the web-only fields (origin, publishOnWeb) never leave storage. */
 export function publicSession(record: WebSessionRecord): SessionRecord {
-  const { origin: _origin, ...session } = record;
+  const { origin: _origin, publishOnWeb: _publishOnWeb, ...session } = record;
   return session;
 }
 

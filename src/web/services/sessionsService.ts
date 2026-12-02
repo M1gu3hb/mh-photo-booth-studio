@@ -124,12 +124,14 @@ export class WebSessionsService {
    * replaces the session's outputs, exactly as SessionService.saveComposition does.
    */
   async saveComposition(sessionId: string, files: CompositionFiles): Promise<SessionRecord> {
-    const tx = writeTx(this.db, ['files', 'sessions', 'sessionOutputs']);
+    const tx = writeTx(this.db, ['files', 'sessions', 'sessionOutputs', 'events']);
     const session = await tx.objectStore('sessions').get(sessionId);
     if (!session) {
       await abortTx(tx);
       throw sessionGone('template');
     }
+    // Read in the same transaction: whether the renderer will publish this final (web upload ON).
+    const publishOnWeb = (await tx.objectStore('events').get(session.eventId))?.webUploadEnabled === 1;
     const dir = outputsDir(session.eventId, sessionId);
     const pngRel = `${dir}/final.png`;
     const jpgRel = `${dir}/final.jpg`;
@@ -150,7 +152,7 @@ export class WebSessionsService {
         newOutput({ id: thumbId, sessionId, outputType: 'thumbnail', filePath: thumbRel, widthPx: null, heightPx: null, format: 'jpg' })
       )
     );
-    const updated = this.repo.merge(session, { status: 'completed', finalOutputPath: pngRel, thumbnailPath: thumbRel });
+    const updated = this.repo.merge(session, { status: 'completed', finalOutputPath: pngRel, thumbnailPath: thumbRel, publishOnWeb });
     queued(tx.objectStore('sessions').put(updated));
     await tx.done;
     return publicSession(updated);

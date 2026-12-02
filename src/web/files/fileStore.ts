@@ -46,7 +46,8 @@ export function writeTx<N extends Store>(db: WebDb, stores: N[]): WriteTx<N> {
 /** DOMException names browsers use when the origin's storage quota or the disk is full. */
 const QUOTA_ERROR_NAMES: readonly string[] = ['QuotaExceededError', 'NS_ERROR_DOM_QUOTA_REACHED'];
 
-function storageFull(cause: unknown): AppError {
+/** STORAGE_FULL: the operator message for a full browser storage (quota or disk). */
+export function storageFullError(cause: unknown): AppError {
   return new AppError({
     code: 'STORAGE_FULL',
     message: `Browser storage full: ${cause instanceof Error ? cause.message : String(cause)}`,
@@ -64,7 +65,7 @@ function storageFull(cause: unknown): AppError {
  */
 export function storageError(err: unknown): AppError | null {
   const name = typeof err === 'object' && err !== null ? (err as { name?: unknown }).name : undefined;
-  return typeof name === 'string' && QUOTA_ERROR_NAMES.includes(name) ? storageFull(err) : null;
+  return typeof name === 'string' && QUOTA_ERROR_NAMES.includes(name) ? storageFullError(err) : null;
 }
 
 function badPath(path: string): AppError {
