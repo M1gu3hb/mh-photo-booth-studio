@@ -50,8 +50,15 @@ reimprimir funcionan **sin internet**; el QR/folio web y el control por teléfon
      en las Preferencias de la impresora.
    - Si hay borde blanco o la foto sale chica: revisa 4×6 sin bordes + Foto en las Preferencias, o
      cambia "Papel 4×6" a **"Forzar 4×6 desde la app"** y repite la prueba.
-5. Si Windows crea otra cola al cambiar de USB (p. ej. "EPSON … (Copia 1)"), elígela aquí. Reintentar
-   de la cola usa la nueva automáticamente.
+   - La hoja de prueba llega al borde, pero la hoja del invitado lleva un margen blanco de ~2–3 mm
+     puesto por la app. En el ensayo imprime **una foto real con la plantilla real** y revisa los
+     bordes; si se ve un filo blanco, sube la «Ampliación/Expansión» sin bordes en las Preferencias de
+     la impresora y repite.
+5. Si Windows crea otra cola al cambiar de USB (p. ej. "EPSON … (Copia 1)"), elígela aquí y **vacía la
+   cola vieja** en Windows (Impresoras → abrir la cola vieja → Cancelar todos los documentos), para que
+   esas hojas no salgan después mezcladas con otros invitados. «Reintentar» de la Cola ya usa la cola
+   nueva de esa misma impresora; lo que no salió también se puede reimprimir desde **Historial →
+   Reimprimir**. Mejor: usa siempre el mismo puerto USB que en el ensayo.
 
 ---
 
@@ -133,8 +140,8 @@ reimprimir funcionan **sin internet**; el QR/folio web y el control por teléfon
    números. Si la PC tiene varias redes, elige la del teléfono en "Red de la PC".
 3. Deja abierta en la PC **Sesión de fotos, Modo evento, Videos o Modo doble**. Botones del teléfono:
    **Tomar foto**, **Imprimir** (una vez por sesión), **Siguiente**, **Iniciar/Detener video**,
-   **Mostrar QR en grande** (QR del último invitado). Si la pantalla no está abierta, el teléfono dice
-   "Abre Sesión de fotos en la PC".
+   **Mostrar QR en grande** (QR del último invitado). Si la pantalla no está abierta, el teléfono
+   muestra «Esperando a la PC» y desactiva Tomar foto.
 4. Máximo **3 teléfonos**. 5 PIN incorrectos bloquean ese equipo; si la PC avisa de muchos intentos,
    **Desactivar** y volver a activar (PIN nuevo).
 5. Sube el bloqueo de pantalla del teléfono a 10 min; la página se reconecta sola.
@@ -152,7 +159,12 @@ reimprimir funcionan **sin internet**; el QR/folio web y el control por teléfon
   durante el evento.
 - No abrir Historial ni Impresión durante sesiones en vivo (cargan todas las miniaturas).
 - No minimizar ni tapar la ventana del operador; tapa de la laptop abierta.
-- Si la ventana queda en blanco: cerrar la app, revisar el Administrador de tareas y reabrir.
+- Si la ventana del operador queda en blanco: pulsa **Ctrl+R** (si el ensayo confirmó que recarga).
+  Si no vuelve: **cierra la ventana del operador**; eso cierra toda la app, también la Vista al
+  público. Reabre la app. Si no abre: Administrador de tareas → busca **«Electron»** (pestaña Detalles:
+  «MH Photo Booth Studio.exe») → Finalizar tarea, y reabre. Las fotos ya guardadas no se pierden.
+- «Reintentar» en Impresión → Cola: **un solo clic** y espera el aviso. Si dice «Impresión sin
+  confirmar», revisa la impresora y la cola de Windows antes de reimprimir.
 - Control remoto solo si pasó la prueba con teléfono real; si no, apagado.
 - Al terminar: "Reintentar pendientes", desactivar el remoto, cerrar la app y **copiar el data root a un USB**.
 

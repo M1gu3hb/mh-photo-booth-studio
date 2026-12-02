@@ -3,7 +3,7 @@
 ## Objetivo
 
 Garantizar que la app pueda usarse en un evento real sin fallos críticos. Las pruebas automáticas
-(`npm run typecheck && npm run lint && npm test`, hoy 464 pruebas) **no sustituyen** el ensayo físico.
+(`npm run typecheck && npm run lint && npm test`, hoy 482 pruebas) **no sustituyen** el ensayo físico.
 
 ---
 
@@ -25,6 +25,10 @@ Anotar fecha, hora, red y modelo de impresora/teléfonos. **Nunca imprimir a POS
 - [ ] Configuración → Impresora: la inyección de tinta elegida; "Imprimir directo"; Acomodo
       Automático; Papel "El de Windows".
 - [ ] Hoja de prueba: sin borde blanco, 4 marcas de esquina completas, línea de 5 mm visible.
+- [ ] **Una foto real de invitado con la plantilla real:** revisar los 4 bordes. Si hay filo blanco
+      (~2–3 mm), subir la «Ampliación/Expansión» sin bordes del driver y repetir.
+- [ ] Cronometrar una impresión real: del toque en Imprimir a que sale la hoja.
+- [ ] Impresión → Cola → «Reintentar» con doble clic en un trabajo fallido: sale **una** sola hoja.
 - [ ] Diagnóstico → Impresora en OK con el nombre correcto.
 - [ ] Sesión → **Imprimir**: toast verde "Enviado a <impresora> · 1 copia"; sale la hoja; tira 2×6 sale
       2 por hoja.
@@ -40,6 +44,10 @@ Anotar fecha, hora, red y modelo de impresora/teléfonos. **Nunca imprimir a POS
 - [ ] Desconectar el USB a mitad de sesión: "Reconectando…", **no** guarda foto congelada; al
       reconectar, "Reconectar cámara" sigue con la misma cámara.
 - [ ] Rotación/zoom/espejo: la foto guardada = lo que se ve.
+- [ ] Si se usa **Modo doble**: con las cámaras ya elegidas, salir y volver a entrar; las dos vistas
+      dicen «· 1920×1080».
+- [ ] Modo evento abierto: pulsar Ctrl+R en la ventana del operador (¿recarga?). Cerrar la ventana del
+      operador: se cierra toda la app (también la Vista al público) y al reabrir aparece el operador.
 
 ### D. QR / web (si se publica)
 - [ ] Una publicación real con imagen sintética: QR escaneable, la página abre la foto (`final.jpg`).
@@ -56,7 +64,8 @@ Anotar fecha, hora, red y modelo de impresora/teléfonos. **Nunca imprimir a POS
 - [ ] Revisión: **Imprimir** muestra el resultado real en el teléfono; **Siguiente** vuelve al inicio;
       el QR del teléfono coincide con el de la PC.
 - [ ] Lo mismo en modo automático y en Modo evento; Videos/Modo doble: Iniciar/Detener video, REC.
-- [ ] Con la PC en Configuración: "Tomar foto" → "Abre Sesión de fotos en la PC".
+- [ ] Con la PC en Configuración: el teléfono muestra «Esperando a la PC · Abre Sesión de fotos o
+      Videos en la PC» y «Tomar foto» queda desactivado.
 - [ ] Bloquear el teléfono 1 min y volver: reconecta en < 5 s.
 - [ ] 6 PIN erróneos desde un 3er equipo: queda bloqueado y la PC avisa; los demás siguen.
 - [ ] Desactivar: el teléfono dice "Control remoto desactivado en la PC".

@@ -38,7 +38,8 @@ electron-builder no corre en este entorno; se actualiza la app ya ensamblada en 
    Verificar que el md5 de `out/main/index.js` sea igual en las copias.
 4. **Regenerar el ZIP** `release/MH-Photo-Booth-Studio-1.0.0-win-x64-Installer.zip`. Antes, copiar el
    ZIP anterior **fuera de D:** como respaldo.
-5. **Reinstalar con la app CERRADA** (revisar el Administrador de tareas): `release/Instalar.bat`.
+5. **Reinstalar con la app CERRADA:** en el Administrador de tareas no debe aparecer **«Electron»**
+   (pestaña Detalles: «MH Photo Booth Studio.exe»); si aparece, Finalizar tarea. Luego `release/Instalar.bat`.
    `Install.ps1` borra `%LOCALAPPDATA%\Programs\MH Photo Booth Studio` sin revisar si corre (GAP4-10).
    Los datos del usuario no se tocan.
 6. **Smoke de la app instalada:** abre, versión y ruta de datos en "Acerca de"; Configuración →

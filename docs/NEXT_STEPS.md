@@ -27,7 +27,8 @@
 
 ## Importante — después del evento
 
-1. Push de `feat/rebuild-evento-5dic` y merge a la rama principal; etiquetar el build del evento.
+1. Merge de `feat/rebuild-evento-5dic` a la rama principal y etiqueta del build del evento (el push ya
+   está hecho). Luego los post-evento de la revisión cruzada (BUGS_PENDING §3–§4, XR-P1…XR-P11).
 2. **Dividir** `SessionScreen.tsx` (772) y `VideosScreen.tsx` (789) antes de cualquier cambio ahí
    (p. ej. mover los efectos de estado en vivo/comandos a hooks).
 3. Modo automático con impresión: **auto-reset** de la revisión (REN-M2).

@@ -22,9 +22,10 @@ eventos sociales y corporativos (XV, bodas, bautizos, empresas).
 
 ## 2. Estado actual (honesto) — 2026-12-02
 
-**Versión `1.0.0`.** Rama de trabajo **`feat/rebuild-evento-5dic`** (5 commits sobre `6e70c20`, sin
-push) preparada para el **evento real del sábado 2026-12-05** tras la auditoría del 2026-12-01.
-Gate: typecheck 0 · lint 0 · **48 archivos / 464 pruebas** verdes.
+**Versión `1.0.0`.** Rama de trabajo **`feat/rebuild-evento-5dic`** (commits sobre `6e70c20`, ya en
+GitHub: `origin/feat/rebuild-evento-5dic`) preparada para el **evento real del sábado 2026-12-05** tras
+la auditoría del 2026-12-01 y una revisión cruzada adversarial del 2-dic (6 arreglos S1–S6).
+Gate: typecheck 0 · lint 0 · **49 archivos / 482 pruebas** verdes.
 
 **Qué funciona (en código):**
 - Flujo completo Evento → Plantilla → Cámara → Countdown → Fotos → Composición → Guardado →
@@ -42,8 +43,8 @@ Gate: typecheck 0 · lint 0 · **48 archivos / 464 pruebas** verdes.
 
 **Qué NO está verificado / limitado:**
 - La app instalada (`%LOCALAPPDATA%\Programs\MH Photo Booth Studio`) **ya es esta rama** (reinstalada el
-  2026-12-02 desde `81c10ea`, smoke de la instalada OK con data root aislado). Cualquier cambio nuevo
-  requiere reconstruir y reinstalar otra vez (RELEASE_PACKAGING).
+  2026-12-02 desde `bfdb2c2`, con los arreglos S1–S6; smoke de la instalada OK con data root aislado).
+  Cualquier cambio nuevo requiere reconstruir y reinstalar otra vez (RELEASE_PACKAGING).
 - **Impresora del evento no conectada**: esta laptop solo tiene POS-58 (térmica) y OneNote. La
   impresión silenciosa a la inyección de tinta **no se ha probado** (GAP1-04).
 - Control remoto **sin prueba con teléfono real** en la red del evento ni regla de firewall (REM-10).
@@ -208,8 +209,8 @@ Registro completo en `docs/DECISIONS.md` (DEC-001…DEC-027). Críticas para con
 
 Lista viva y por severidad en `docs/BUGS_PENDING.md` (IDs de la auditoría 2026-12-01). Altos abiertos:
 GAP1-04 (sin impresora de fotos instalada), GAP4-04 (impresión sin probar en hardware), WEB-01/02
-(privacidad de la galería), WEB-03, GAP4-05 (sin respaldo externo), MAIN-03 (rama sin push), GAP3-01
-(videos sin tope). Histórico viejo en `docs/BUGS.md`.
+(privacidad de la galería), WEB-03, GAP4-05 (sin respaldo externo), MAIN-03 (push hecho el 2-dic; falta
+merge a main + etiqueta), GAP3-01 (videos sin tope). Histórico viejo en `docs/BUGS.md`.
 
 ---
 
@@ -218,7 +219,8 @@ GAP1-04 (sin impresora de fotos instalada), GAP4-04 (impresión sin probar en ha
 - **Hardware del sábado sin probar:** impresora de inyección (driver 4×6 sin bordes), teléfono del
   remoto y firewall. Ensayo físico obligatorio (TESTING_CHECKLIST).
 - **Reinstalar siempre con la app cerrada** (GAP4-10: `Install.ps1` borra la carpeta sin revisar). La
-  instalada ya es `81c10ea`; si se corrige algo antes del sábado hay que reinstalar de nuevo.
+  instalada ya es `bfdb2c2`; si se corrige algo antes del sábado hay que reinstalar de nuevo. El exe
+  aparece como **«Electron»** en el Administrador de tareas (XR-P11).
 - **Datos en un solo disco** (data root en "Documentos", redirigido a una carpeta de OneDrive con
   OneDrive apagado): copiar el data root a USB antes/después del evento. El código sí está en GitHub
   (rama `feat/rebuild-evento-5dic`).
@@ -282,7 +284,11 @@ invitado y bloqueo de térmicas/virtuales; (2) `51d6399` fecha local, QR sin cru
 vista pública con la misma cámara; (4) `c482df4` + (5) `ef2db8a` control remoto por página web en la
 LAN (PIN con bloqueo, 5 comandos, Sesión/Modo evento/Videos/Modo doble). Pruebas de 61 a 464. Sin
 migraciones ni dependencias nuevas. Docs vivos actualizados. **Reinstalado el 2026-12-02** desde
-`81c10ea` (ZIP regenerado, smoke de la instalada OK; ZIP de julio respaldado fuera de D:).
+`81c10ea` (ZIP regenerado, smoke de la instalada OK; ZIP de julio respaldado fuera de D:). Después,
+revisión cruzada adversarial (10 hallazgos, ninguno crítico) y arreglos S1–S6 (`e2efbac`, `a6cecd1`,
+`bfdb2c2`): remoto sin congelamiento por pings sin PIN, Reintentar sin doble impresión y con "(Copia N)",
+Diagnóstico de impresora no fotográfica, Modo doble a 1080p, cerrar operador cierra la app. Pruebas 482.
+**Reinstalado otra vez** desde `bfdb2c2`.
 
 **2026-07-09 (Fix vista pública)** — La vista pública refleja la cámara igual que Sesión (rotation +
 zoom + espejo, mismo `object-fit`).

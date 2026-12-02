@@ -39,7 +39,9 @@ es el plan B.
 - Una impresora USB **apagada o desconectada suele seguir "lista"** en Windows: la app dice "Enviado"
   y el trabajo espera en la cola. Vaciar la cola si no sale nada. Los avisos "fuera de línea / sin
   papel" solo aparecen si Windows los reporta (sin verificar en este hardware).
-- Si al cambiar de puerto USB Windows crea "… (Copia 1)", elegir esa cola en Configuración.
+- Si al cambiar de puerto USB Windows crea "… (Copia 1)": elegir esa cola en Configuración, vaciar la
+  cola vieja en Windows y reimprimir desde Historial → Reimprimir lo que no salió. «Reintentar» de la
+  Cola ya usa la cola nueva de la misma impresora.
 - Timeout de 120 s = "Impresión sin confirmar": revisar la impresora y la cola **antes** de reimprimir.
 
 ---

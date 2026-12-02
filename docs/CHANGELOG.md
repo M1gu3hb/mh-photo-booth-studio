@@ -4,6 +4,27 @@ Formato recomendado basado en Keep a Changelog. Bitácora de sesiones al inicio;
 
 ---
 
+## 2026-12-02 (tarde) — Revisión cruzada adversarial + 6 arreglos (S1–S6) + reinstalación
+
+Revisión de todo `6e70c20..efa674f` con 6 lentes y 3 verificadores por hallazgo: 10 confirmados,
+**ninguno crítico ni bloqueante**. Arreglados antes del sábado (cada uno con prueba que falla antes):
+- `e2efbac` **S1** remoto: socket sin emparejar que manda ping (app o protocolo) se corta al instante;
+  `autoPong:false`. Antes podía congelar el main y los guardados con una inundación de pings.
+- `a6cecd1` **S2** Cola «Reintentar» sin doble impresión (dedupe por trabajo + botón desactivado);
+  **S4** Reintentar usa la cola "(Copia N)" configurada de la misma impresora; **S6** Diagnóstico da
+  error "elige la impresora fotográfica" con POS-58/OneNote.
+- `bfdb2c2` **S3** Modo doble: el sondeo de etiquetas pide 1080p (`labelProbeConstraints`), ya no 640×480;
+  **S5** cerrar la ventana del operador cierra toda la app (también con la Vista al público abierta).
+- Docs: USER_GUIDE (Copia 1, ventana en blanco con Ctrl+R/«Electron», remoto «Esperando a la PC»,
+  margen blanco de ~2–3 mm de la hoja del invitado), HARDWARE, RELEASE_PACKAGING, TESTING_CHECKLIST
+  (foto real con plantilla real, cronometrar impresión, Modo doble 1920×1080, doble clic en Reintentar),
+  BUGS_PENDING (S1–S6 y post-evento XR-P1…XR-P11), contradicciones de push corregidas.
+
+Gate: typecheck 0 · lint 0 · **49 archivos / 482 pruebas** · build 0. **Reinstalado** desde `bfdb2c2`
+(md5 `out/main/index.js` `CFF8248A…` igual en release, dist-packager e instalada; ZIP 5284 archivos).
+Smoke de la **instalada** con data root aislado: v1.0.0 production; sockets sin PIN con ping cerrados en
+3–12 ms sin pong; Diagnóstico con POS-58 = error con el mensaje nuevo; remoto arranca y se detiene limpio.
+
 ## 2026-12-02 — Reconstrucción para el evento del sábado 5-dic (rama `feat/rebuild-evento-5dic`)
 
 Base `6e70c20`. Origen: auditoría de solo lectura del 2026-12-01 (IDs en `docs/BUGS_PENDING.md`).

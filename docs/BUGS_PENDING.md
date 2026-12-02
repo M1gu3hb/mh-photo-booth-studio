@@ -5,7 +5,7 @@
 > `a1e5964`…`ef2db8a`, 2026-12-02). Histórico de bugs viejos (BUG-001…008) en `docs/BUGS.md`.
 >
 > **Ya no es "Ninguno".** Hay hallazgos altos abiertos (privacidad web, respaldo de datos, hardware sin
-> probar). Gate de la rama: typecheck 0 · lint 0 · **48 archivos / 464 pruebas** verdes.
+> probar). Gate de la rama: typecheck 0 · lint 0 · **49 archivos / 482 pruebas** verdes.
 >
 > Zonas: **A** = app de escritorio (este repo) · **B** = web de folios (`website/`, proyecto aparte) ·
 > **C** = sitio de Jardines (otro repo). "Sáb." = puede fallar o avergonzar el sábado 5-dic.
@@ -27,7 +27,7 @@ Ninguno abierto en código. **GAP1-04 (hardware)** es el único bloqueo real de 
 | WEB-02 | B | — | Folio de evento enumerable (4 letras, `Math.random`), sin límite de peticiones | Post-evento: ≥10 caracteres con crypto + rate limit |
 | WEB-03 | A | Sí | Sin folio de evento o sin internet, la foto no entra a la cola (`ensureEventFolio` corre antes de crear la fila) | Mitigado: el folio se crea al abrir Sesión si hay web. Crear el evento **con internet** el jueves y ver "Folio del evento" |
 | WEB-05 | B | — | Rutas de escritura abiertas si falta `UPLOAD_API_KEY` (fail-open) | Fail-closed + `timingSafeEqual` |
-| MAIN-03 / REM-11 / INFRA-01 | A | — | **Parcial.** El código ya está en commits (rama `feat/rebuild-evento-5dic`), pero **sin push**: sigue en un solo disco | Con OK de Miguel: push de la rama y copia del ZIP fuera de D: |
+| MAIN-03 / REM-11 / INFRA-01 | A | — | **Parcial.** Push hecho el 2-dic (`origin/feat/rebuild-evento-5dic`) y ZIP de julio respaldado fuera de D: | Pendiente: merge a main + etiqueta tras el evento |
 | GAP4-05 | A | Sí | Data root atado a la redirección de "Documentos" (a una carpeta de OneDrive); sin respaldo externo | Copiar `PhotoBoothData` a USB antes y después del evento. No iniciar OneDrive |
 | GAP2-01 | A | Sí | `siteUrl` es base de la API **y** del QR: ponerle la URL de Jardines tumba las subidas | No tocar `siteUrl`. Post-evento: separar URL de API y URL pública |
 | GAP2-02 | B | Sí | Cambiar `NEXT_PUBLIC_SITE_URL` antes del redirect = QR en 404 | No tocarla. Orden: redirect → verificar → variable |
@@ -71,6 +71,9 @@ Ninguno abierto en código. **GAP1-04 (hardware)** es el único bloqueo real de 
 | GAP4-11 | — | Logs incompletos, duplicados y en UTC |
 | INFRA-08 | — | Datos en carpeta "OneDrive" sin OneDrive; respaldos viejos |
 | INFRA-09 | — | La web se despliega a mano por CLI; el repo de la web es un espejo manual |
+| XR-P1 | Sí* | Si la hoja del invitado anterior **sigue en cola** (spool > ~15–20 s), el toque de Imprimir del siguiente se ignora con un aviso corto. Ensayo: cronometrar una impresión real; si pasa, Historial → Reimprimir (`useSessionPrint` / `useLivePrint`) |
+| XR-P2 | — | Subida grande de video sin tope de tiempo: Videos se queda en "Guardando…" y "Reintentar pendientes" desactivado (= WEB-12). El clip ya está guardado local; salir de Videos y volver |
+| XR-P5 | Sí | La hoja del invitado lleva ~2–3 mm de margen blanco de la app (`sheet.ts`), la hoja de prueba no: revisar una foto real en el ensayo y subir la expansión sin bordes del driver si se ve filo |
 
 **Web de folios (B) y Jardines (C)** — fuera de este repo, sin cambios en esta rama:
 WEB-08, WEB-09, WEB-10, WEB-14, WEB-15, INFRA-03, INFRA-05, INFRA-06, INFRA-07, GAP2-08 (B) ·
@@ -91,6 +94,14 @@ informe de auditoría §3.3, §3.5 y §3.6.
   `handleOperator`), GAP3-14…GAP3-19, GAP4-12, GAP4-16 (sesiones `in_progress` abandonadas),
   WEB-V04·v (**parcial**: `website/CONTEXT.md` corregido; el comentario de `website/lib/folio.ts` aún
   dice `NNNN`), INFRA-11 (todas las versiones se llaman 1.0.0), INFRA-15.
+- **A (revisión cruzada 2-dic, post-evento):** XR-P3 (un equipo con 20 conexiones TCP ociosas bloquea a
+  los teléfonos: límite global sin tope por equipo; cero riesgo en hotspot propio), XR-P4 (presupuesto
+  de mensajes y backpressure para sockets emparejados), XR-P6 («Reconectar cámara» durante la gracia de
+  3 s corta el clip de Videos), XR-P7 («Impresión sin confirmar» llega al invitado/teléfono como fallo),
+  XR-P8 (un "Repetir" fallido en revisión menciona «Reintentar foto», botón que no existe ahí), XR-P9
+  (toast "Sale una hoja" con Copias > 1 y tira 2-up), XR-P10 (Reintentar de la Cola conserva una
+  impresora no fotográfica del trabajo original), XR-P11 (el exe instalado se llama «Electron» en el
+  Administrador de tareas; `second-instance` enfoca `getAllWindows()[0]`).
 - **B/C:** WEB-06, WEB-07, WEB-V03·v, WEB-16…WEB-23, INFRA-12·v, GAP2-10, GAP2-11, GAP2-12, INFRA-13,
   JCH-08 (slug del CRM en claro: rotarlo), JCH-09, JCH-10, JCH-11.
 
@@ -140,7 +151,21 @@ informe de auditoría §3.3, §3.5 y §3.6.
   REM-08, REM-09, REM-12·v, REM-13·v, REM-14·v, REM-15·v, MAIN-14·v, MAIN-15·v, REN-M3·v, REN-20,
   REN-15 (Sesión publica reposo al cerrarse), REM-12/13/14/15 (baja). Parciales: INFRA-02, INFRA-11·v,
   GAP3-13.
-- **Documentación (este commit):** GAP4-13, MAIN-20 (USER_GUIDE, BUGS_PENDING, HARDWARE al día).
+- **Documentación (`81c10ea`):** GAP4-13, MAIN-20 (USER_GUIDE, BUGS_PENDING, HARDWARE al día).
+- **Revisión cruzada adversarial (2-dic, 10 hallazgos confirmados, ninguno crítico):**
+  - S1 (`e2efbac`): un equipo **sin emparejar** podía congelar el proceso main con pings (app y
+    protocolo) antes del PIN → ahora se corta al instante (`autoPong:false`).
+  - S2 (`a6cecd1`): doble clic en Impresión → Cola → «Reintentar» imprimía dos veces → dedupe por
+    trabajo en main + botón desactivado mientras corre.
+  - S4 (`a6cecd1`): «Reintentar» seguía mandando a la cola vieja tras un "(Copia N)" → usa la cola
+    configurada de la misma impresora.
+  - S6 (`a6cecd1`): Diagnóstico aconsejaba "Imprimir directo" con POS-58/OneNote → ahora error con
+    "elige la impresora fotográfica".
+  - S3 (`bfdb2c2`): Modo doble con cámaras guardadas abría a 640×480 → el sondeo pide 1080p.
+  - S5 (`bfdb2c2`): cerrar la ventana del operador dejaba viva la app tras la Vista al público → ahora
+    cierra todo.
+  - Docs (este commit): Copia 1, ventana en blanco, Go/No-Go del remoto, margen blanco de la hoja,
+    contradicciones de push.
 
 ## Histórico (resueltos antes) — ver docs/BUGS.md
 BUG-001…BUG-008 (BUG-008 critical: CSP sobre `file://` → protocolo `app://`, DEC-018).
