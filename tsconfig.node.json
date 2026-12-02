@@ -31,5 +31,6 @@
     "src/preload/**/*.ts",
     "src/shared/**/*.ts",
     "test/**/*.ts"
-  ]
+  ],
+  "exclude": ["test/**/*.dom.test.ts"]
 }

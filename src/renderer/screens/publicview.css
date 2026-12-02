@@ -35,6 +35,43 @@
   object-fit: contain;
 }
 
+/* Camera not live (GAP4-01): friendly notice instead of a silent black screen. */
+.pb-public__camnotice {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  width: min(86vw, 720px);
+  padding: clamp(1.4rem, 4vh, 3rem) clamp(1.4rem, 4vw, 3rem);
+  text-align: center;
+  color: var(--cream);
+  background: var(--felt-panel);
+  border: 2px solid var(--gold-600);
+  border-radius: var(--radius-modal);
+  box-shadow: var(--shadow-modal);
+  cursor: default;
+}
+.pb-public__camnotice > svg {
+  color: var(--gold-400);
+}
+.pb-public__camnotice strong {
+  font-family: var(--font-display);
+  font-size: clamp(1.6rem, 4vw, 3rem);
+  color: var(--gold-300);
+}
+.pb-public__camnotice span {
+  font-size: clamp(1.1rem, 2.4vw, 1.8rem);
+}
+.pb-public__camdetail {
+  font-size: var(--text-sm);
+  color: var(--cream-dim);
+}
+
 .pb-public__mock {
   display: flex;
   flex-direction: column;

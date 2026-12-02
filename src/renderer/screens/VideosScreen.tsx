@@ -15,12 +15,20 @@ import {
 import { useEvents } from '@renderer/state/EventsProvider';
 import { parseVideoTemplateConfig, type VideoOverlayItem } from '@shared/types/videoTemplates';
 import { useRotatedVideoStyle } from '@renderer/hooks/useRotatedVideoStyle';
-import { nextRotation, normalizeRotation, normalizeZoom } from '@renderer/lib/camera/rotation';
+import { useCamera } from '@renderer/hooks/useCamera';
+import { listVideoInputs } from '@renderer/lib/camera/types';
+import { isSwapped, nextRotation, normalizeRotation, normalizeZoom } from '@renderer/lib/camera/rotation';
+import { CameraDeviceInfo, CameraProblem, CameraSignalOverlay } from '@renderer/components/camera/CameraHealth';
+import { MUTE_GRACE_MS } from '@renderer/lib/camera/health';
 import type { VideoRecord, WebUploadRecord } from '@shared/types/entities';
 import './videos.css';
 
 const FRAME_W = 1280;
 const FRAME_H = 720;
+/** Camera + recording frame rate. */
+const VIDEO_FPS = 30;
+/** A camera hiccup shorter than this does not cut a recording (same grace as a mute). */
+const RECORDING_LOSS_GRACE_MS = MUTE_GRACE_MS;
 
 const OVERLAY_FONTS: Record<string, string> = {
   display: 'Cinzel, "Times New Roman", serif',
@@ -49,9 +57,24 @@ interface VideosScreenProps {
   embedded?: boolean;
   /** Controlled camera device (dual mode); hides the in-panel selector. */
   deviceId?: string;
+  /** Label of the controlled device (finds it again after a USB-port change). */
+  deviceLabel?: string | null;
 }
 
-export function VideosScreen({ embedded = false, deviceId: deviceIdProp }: VideosScreenProps = {}) {
+const STAGE_ASPECT = 16 / 9;
+
+/** Box (as % of the 16:9 stage) of the frame that is actually recorded. */
+function frameBoxStyle(frameAspect: number): React.CSSProperties {
+  return frameAspect >= STAGE_ASPECT
+    ? { width: '100%', height: `${(STAGE_ASPECT / frameAspect) * 100}%` }
+    : { height: '100%', width: `${(frameAspect / STAGE_ASPECT) * 100}%` };
+}
+
+export function VideosScreen({
+  embedded = false,
+  deviceId: deviceIdProp,
+  deviceLabel: deviceLabelProp = null
+}: VideosScreenProps = {}) {
   const navigate = useNavigate();
   const { activeEvent } = useEvents();
   const { notify } = useToast();
@@ -60,7 +83,6 @@ export function VideosScreen({ embedded = false, deviceId: deviceIdProp }: Video
   const [deviceIdState, setDeviceId] = useState('');
   // In dual mode the parent assigns the camera; otherwise use the local picker.
   const deviceId = embedded && deviceIdProp !== undefined ? deviceIdProp : deviceIdState;
-  const [streamReady, setStreamReady] = useState(false);
   const [recording, setRecording] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const [saving, setSaving] = useState(false);
@@ -70,7 +92,6 @@ export function VideosScreen({ embedded = false, deviceId: deviceIdProp }: Video
   const [publishingId, setPublishingId] = useState<string | null>(null);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
-  const streamRef = useRef<MediaStream | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const rafRef = useRef(0);
@@ -93,12 +114,33 @@ export function VideosScreen({ embedded = false, deviceId: deviceIdProp }: Video
     () => localStorage.getItem('pb.mirror.video') === '1'
   );
   const mirrorRef = useRef(videoMirror);
-  const { wrapRef, style: rotStyle } = useRotatedVideoStyle(videoRotation, videoMirror, videoZoom);
+  // 'contain' inside a box sized to the recorded frame: preview = recording (REN-12).
+  const { wrapRef, style: rotStyle } = useRotatedVideoStyle(videoRotation, videoMirror, videoZoom, 'contain');
   const overlayImagesRef = useRef<Map<string, HTMLImageElement>>(new Map());
 
   const eventId = activeEvent?.id ?? null;
   const videosEnabled = Boolean(activeEvent?.enableVideos);
   const uploadEnabled = Boolean(activeEvent?.webUploadEnabled);
+
+  // Same camera stack as Sesión (GAP3-04 / REN-M4): ideal 1920×1080@30, health
+  // watch + auto-reconnect, and an error state with «Reconectar cámara».
+  const selectedLabel = embedded
+    ? deviceLabelProp
+    : (devices.find((d) => d.deviceId === deviceId)?.label ?? null);
+  // A fallback camera goes back to the chosen one only while not recording.
+  const camera = useCamera(
+    videosEnabled,
+    { deviceId: deviceId || null, label: selectedLabel },
+    { idealFrameRate: VIDEO_FPS, canSwitchBack: !recording }
+  );
+  const { setVideo: bindCameraVideo, isLive: cameraLive, status: cameraStatus, restart: restartCamera } = camera;
+  const setVideoEl = useCallback(
+    (el: HTMLVideoElement | null) => {
+      videoRef.current = el;
+      bindCameraVideo(el);
+    },
+    [bindCameraVideo]
+  );
 
   const refresh = useCallback(async () => {
     if (!eventId) return;
@@ -140,39 +182,43 @@ export function VideosScreen({ embedded = false, deviceId: deviceIdProp }: Video
     };
   }, [activeEvent?.videoTemplateId]);
 
-  // Camera lifecycle: enumerate + open the selected device.
+  // Camera list for the picker: on mount, when the camera goes live (labels) and on plug/unplug.
   useEffect(() => {
     if (!videosEnabled) return;
-    let cancelled = false;
-    void (async () => {
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: deviceId ? { deviceId: { exact: deviceId } } : true,
-          audio: false
-        });
-        if (cancelled) {
-          stream.getTracks().forEach((t) => t.stop());
-          return;
-        }
-        streamRef.current = stream;
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream;
-          void videoRef.current.play().catch(() => undefined);
-        }
-        setStreamReady(true);
-        const all = await navigator.mediaDevices.enumerateDevices();
-        if (!cancelled) setDevices(all.filter((d) => d.kind === 'videoinput'));
-      } catch {
-        setStreamReady(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-      streamRef.current?.getTracks().forEach((t) => t.stop());
-      streamRef.current = null;
-      setStreamReady(false);
+    let on = true;
+    const refreshDevices = () => {
+      void listVideoInputs()
+        .then((list) => {
+          if (on) setDevices(list);
+        })
+        .catch(() => undefined);
     };
-  }, [deviceId, videosEnabled]);
+    refreshDevices();
+    navigator.mediaDevices?.addEventListener?.('devicechange', refreshDevices);
+    return () => {
+      on = false;
+      navigator.mediaDevices?.removeEventListener?.('devicechange', refreshDevices);
+    };
+  }, [videosEnabled, cameraLive]);
+
+  // The camera dropped mid-recording: stop and keep what was recorded. A short
+  // hiccup ('reconnecting', e.g. a Wi-Fi blip) gets a few seconds to come back
+  // before the guest's clip is cut; a lost camera stops it at once.
+  useEffect(() => {
+    if (!recording || cameraLive) return;
+    const waitMs = cameraStatus === 'reconnecting' ? RECORDING_LOSS_GRACE_MS : 0;
+    const timer = setTimeout(() => {
+      recorderRef.current?.stop();
+      recorderRef.current = null;
+      setRecording(false);
+      notify({
+        tone: 'warning',
+        title: 'Se perdió la cámara',
+        message: 'La grabación se detuvo; se guarda lo grabado hasta ese momento.'
+      });
+    }, waitMs);
+    return () => clearTimeout(timer);
+  }, [recording, cameraLive, cameraStatus, notify]);
 
   // Elapsed timer while recording.
   useEffect(() => {
@@ -255,8 +301,7 @@ export function VideosScreen({ embedded = false, deviceId: deviceIdProp }: Video
 
   function startRecording(): void {
     const source = videoRef.current;
-    const stream = streamRef.current;
-    if (!source || !stream || recording) return;
+    if (!source || !camera.isLiveNow() || recording) return;
 
     // The recording canvas matches the CAMERA's real format (detected from the
     // stream) — no letterbox, so the overlay always lands inside the video.
@@ -290,7 +335,7 @@ export function VideosScreen({ embedded = false, deviceId: deviceIdProp }: Video
     };
     draw();
 
-    const canvasStream = canvas.captureStream(30);
+    const canvasStream = canvas.captureStream(VIDEO_FPS);
     const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
       ? 'video/webm;codecs=vp9'
       : 'video/webm';
@@ -376,13 +421,10 @@ export function VideosScreen({ embedded = false, deviceId: deviceIdProp }: Video
     return uploads.find((u) => u.videoId === videoId && u.status === 'done');
   }
 
-  // Live overlay preview: a box matching the video's displayed rect inside the
-  // 16:9 stage (object-fit: contain), so items land exactly where they record.
-  const STAGE_ASPECT = 16 / 9;
-  const overlayPrevStyle: React.CSSProperties =
-    videoAspect >= STAGE_ASPECT
-      ? { width: '100%', height: `${(STAGE_ASPECT / videoAspect) * 100}%` }
-      : { height: '100%', width: `${(videoAspect / STAGE_ASPECT) * 100}%` };
+  // The preview AND the overlay preview use a box matching the recorded frame
+  // (rotated aspect for 90/270) inside the 16:9 stage, so items land exactly
+  // where they record and the preview shows exactly the recorded area.
+  const frameBox = frameBoxStyle(isSwapped(videoRotation) ? 1 / videoAspect : videoAspect);
 
   // ---- Guards ----
   if (!activeEvent) {
@@ -416,9 +458,9 @@ export function VideosScreen({ embedded = false, deviceId: deviceIdProp }: Video
         <div className="pb-videos__cols">
           <div className="pb-videos__stagewrap">
             <div className="pb-videos__stage">
-              <div ref={wrapRef} style={{ position: 'absolute', inset: 0, overflow: 'hidden' }}>
+              <div ref={wrapRef} className="pb-videos__frame" style={frameBox}>
                 <video
-                  ref={videoRef}
+                  ref={setVideoEl}
                   autoPlay
                   muted
                   playsInline
@@ -429,7 +471,7 @@ export function VideosScreen({ embedded = false, deviceId: deviceIdProp }: Video
                 />
               </div>
               {overlayItems.length > 0 && (
-                <div className="pb-videos__ovprev" style={overlayPrevStyle} aria-hidden>
+                <div className="pb-videos__ovprev" style={frameBox} aria-hidden>
                   {overlayItems.map((item) =>
                     item.kind === 'image' ? (
                       <img
@@ -461,6 +503,7 @@ export function VideosScreen({ embedded = false, deviceId: deviceIdProp }: Video
                   )}
                 </div>
               )}
+              <CameraSignalOverlay status={camera.status} />
               {recording && (
                 <span className="pb-videos__rec">
                   <Icon name="record" size={14} /> REC {elapsed}s
@@ -472,7 +515,7 @@ export function VideosScreen({ embedded = false, deviceId: deviceIdProp }: Video
             {!embedded && (
               <Select
                 label="Cámara (USB / Bluetooth / WiFi)"
-                value={deviceId}
+                value={deviceId || camera.device?.deviceId || ''}
                 onChange={(e) => setDeviceId(e.target.value)}
                 options={
                   devices.length > 0
@@ -480,11 +523,23 @@ export function VideosScreen({ embedded = false, deviceId: deviceIdProp }: Video
                         value: d.deviceId,
                         label: d.label || `Cámara ${i + 1}`
                       }))
-                    : [{ value: '', label: streamReady ? 'Cámara predeterminada' : 'Buscando cámaras…' }]
+                    : [{ value: '', label: cameraLive ? 'Cámara predeterminada' : 'Buscando cámaras…' }]
                 }
                 hint="Las cámaras 360 conectadas por Bluetooth o WiFi aparecen aquí como cámaras del sistema."
               />
             )}
+            <CameraDeviceInfo
+              device={camera.device}
+              preferredLabel={selectedLabel}
+              isLive={cameraLive}
+              onReconnect={recording ? null : () => restartCamera()}
+            />
+            {/* While recording, «Reconectar» reopens only the camera of this clip. */}
+            <CameraProblem
+              status={camera.status}
+              error={camera.error}
+              onReconnect={() => restartCamera({ sameCamera: recording })}
+            />
             {activeEvent.videoTemplateId ? (
               <StatusBadge tone="success" icon="templates">
                 Superposición activa
@@ -521,7 +576,7 @@ export function VideosScreen({ embedded = false, deviceId: deviceIdProp }: Video
               <PrimaryButton
                 size="lg"
                 icon="record"
-                disabled={!streamReady || saving}
+                disabled={!cameraLive || saving}
                 onClick={startRecording}
               >
                 {saving ? 'Guardando…' : 'Grabar'}

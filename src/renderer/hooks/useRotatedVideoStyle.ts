@@ -1,64 +1,42 @@
-import { useEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
-import { normalizeRotation } from '@renderer/lib/camera/rotation';
+import { useEffect, useState, type CSSProperties } from 'react';
+import { rotatedVideoStyle, type PreviewFit } from '@renderer/lib/camera/rotation';
 
 /**
  * Returns a `wrapRef` (put on the preview container) and a `style` for the inner
  * <video> so the rotated video always fills the container exactly. For 90/270 it
  * measures the box and swaps the video's width/height, then rotates — no crop
  * artifacts, always upright. (Fase 21)
+ *
+ * `wrapRef` is a CALLBACK ref (REN-05): the container often mounts after the
+ * first render (camera status, early-return guards), so the ResizeObserver is
+ * (re)attached every time the element mounts or changes.
  */
 export function useRotatedVideoStyle(
   rotation: number,
   mirror = false,
   zoom = 1,
-  fit: 'cover' | 'contain' = 'cover'
+  fit: PreviewFit = 'cover'
 ): {
-  wrapRef: RefObject<HTMLDivElement>;
+  wrapRef: (el: HTMLDivElement | null) => void;
   style: CSSProperties;
 } {
-  const wrapRef = useRef<HTMLDivElement>(null);
+  const [wrapEl, setWrapEl] = useState<HTMLDivElement | null>(null);
   const [box, setBox] = useState({ w: 0, h: 0 });
 
   useEffect(() => {
-    const el = wrapRef.current;
-    if (!el || typeof ResizeObserver === 'undefined') return;
-    const measure = () => setBox({ w: el.clientWidth, h: el.clientHeight });
+    if (!wrapEl) return;
+    const measure = () =>
+      setBox((prev) =>
+        prev.w === wrapEl.clientWidth && prev.h === wrapEl.clientHeight
+          ? prev
+          : { w: wrapEl.clientWidth, h: wrapEl.clientHeight }
+      );
     measure();
+    if (typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver(measure);
-    ro.observe(el);
+    ro.observe(wrapEl);
     return () => ro.disconnect();
-  }, []);
+  }, [wrapEl]);
 
-  const rot = normalizeRotation(rotation);
-  const swap = rot === 90 || rot === 270;
-  const z = Number.isFinite(zoom) ? Math.min(3, Math.max(1, zoom)) : 1;
-  // scaleX carries both the mirrored selfie preview and the zoom factor.
-  const sx = mirror ? -z : z;
-  const scale = `scale(${sx}, ${z})`;
-
-  const style: CSSProperties =
-    swap && box.w > 0
-      ? {
-          position: 'absolute',
-          top: '50%',
-          left: '50%',
-          width: `${box.h}px`,
-          height: `${box.w}px`,
-          maxWidth: 'none',
-          // contain = keep the WHOLE rotated frame visible (no crop).
-          objectFit: 'contain',
-          transform: `translate(-50%, -50%) rotate(${rot}deg) ${scale}`
-        }
-      : {
-          position: 'absolute',
-          inset: 0,
-          width: '100%',
-          height: '100%',
-          // 'contain' (public view) always shows the whole frame; 'cover' (operator
-          // preview) fills the box for rot 0 and falls back to contain when rotated.
-          objectFit: fit === 'contain' ? 'contain' : rot === 0 ? 'cover' : 'contain',
-          transform: `rotate(${rot}deg) ${scale}`
-        };
-
-  return { wrapRef, style };
+  return { wrapRef: setWrapEl, style: rotatedVideoStyle(rotation, mirror, zoom, fit, box) };
 }

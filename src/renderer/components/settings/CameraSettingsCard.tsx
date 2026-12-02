@@ -1,6 +1,12 @@
 import { useEffect, useState } from 'react';
-import { Card, Button, Select, Toggle, StatusBadge, CameraPreview, Icon, useToast } from '@renderer/components/ui';
+import { Card, Button, Select, Toggle, CameraPreview, Icon, useToast } from '@renderer/components/ui';
 import { useCamera } from '@renderer/hooks/useCamera';
+import {
+  CameraDeviceInfo,
+  CameraProblem,
+  CameraSignalOverlay,
+  CameraStatusBadge
+} from '@renderer/components/camera/CameraHealth';
 import { listVideoInputs } from '@renderer/lib/camera/types';
 import type { CameraConfig } from '@shared/types/camera';
 import './settings-extra.css';
@@ -10,7 +16,7 @@ export function CameraSettingsCard() {
   const [config, setConfig] = useState<CameraConfig | null>(null);
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
   const [testing, setTesting] = useState(false);
-  const test = useCamera(testing);
+  const test = useCamera(testing, null, { canSwitchBack: true });
 
   useEffect(() => {
     let on = true;
@@ -81,22 +87,30 @@ export function CameraSettingsCard() {
         {testing && (
           <div className="pb-camset__preview">
             <CameraPreview aspect="4 / 3" caption={config?.label ?? undefined}>
-              {test.status === 'ready' ? (
-                test.isMock ? (
-                  <div className="pb-mockcam">
-                    <Icon name="camera" size={32} />
-                    <span>Cámara simulada</span>
-                  </div>
-                ) : (
+              {test.isMock ? (
+                <div className="pb-mockcam">
+                  <Icon name="camera" size={32} />
+                  <span>Cámara simulada</span>
+                </div>
+              ) : test.status === 'idle' ? undefined : (
+                <>
                   <video ref={test.setVideo} className="pb-cam__video" autoPlay muted playsInline />
-                )
-              ) : undefined}
+                  <CameraSignalOverlay status={test.status} />
+                </>
+              )}
             </CameraPreview>
             <div className="pb-camset__status">
-              {test.status === 'ready' && <StatusBadge tone="success" icon="camera">Vista previa OK</StatusBadge>}
-              {test.status === 'starting' && <StatusBadge tone="active" pulse>Iniciando…</StatusBadge>}
-              {test.status === 'error' && <StatusBadge tone="danger">{test.error?.userMessage ?? 'Error'}</StatusBadge>}
+              <CameraStatusBadge status={test.status} isMock={test.isMock} />
+              {!test.isMock && (
+                <CameraDeviceInfo
+                  device={test.device}
+                  preferredLabel={config?.label}
+                  isLive={test.isLive}
+                  onReconnect={() => test.restart()}
+                />
+              )}
             </div>
+            <CameraProblem status={test.status} error={test.error} onReconnect={() => test.restart()} />
           </div>
         )}
       </div>

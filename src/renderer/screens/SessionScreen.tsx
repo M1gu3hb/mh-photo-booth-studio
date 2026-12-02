@@ -6,7 +6,6 @@ import {
   PrimaryButton,
   EmptyState,
   ErrorState,
-  StatusBadge,
   CameraPreview,
   CountdownDisplay,
   PoseCard,
@@ -26,12 +25,21 @@ import { useLivePrint, type PrintSource } from '@renderer/hooks/useLivePrint';
 import { useSessionPublish } from '@renderer/hooks/useSessionPublish';
 import { ReviewActions } from '@renderer/components/session/ReviewActions';
 import { RepeatSessionDialog } from '@renderer/components/session/RepeatSessionDialog';
+import { CameraControls } from '@renderer/components/session/CameraControls';
+import {
+  CameraDeviceInfo,
+  CameraProblem,
+  CameraSignalOverlay,
+  CameraStatusBadge,
+  ReconnectCameraButton
+} from '@renderer/components/camera/CameraHealth';
 import { ReviewWebPanel } from '@renderer/components/session/ReviewWebPanel';
 import { eventTypeLabel } from '@shared/constants/eventTypes';
 import { formatEventDateLong } from '@shared/lib/eventDate';
 import { canGuestFinalize, qrAutoResetDelayMs } from '@shared/lib/livePublish';
 import type { SessionStartResult } from '@shared/types/session';
-import type { CameraErrorInfo } from '@renderer/lib/camera/types';
+import { describeCaptureFailure, type CameraErrorInfo } from '@renderer/lib/camera/types';
+import { describeCaptureBlock } from '@renderer/lib/camera/health';
 import './session.css';
 
 type Mode = 'setup' | 'capturing' | 'composing' | 'review';
@@ -55,8 +63,13 @@ export function SessionScreen({ embedded = false, cameraOverride = null }: Sessi
   const { activeEvent } = useEvents();
   const { notify } = useToast();
   const ready = Boolean(activeEvent && activeEvent.templateId);
-  const camera = useCamera(ready, cameraOverride);
-  const cameraReady = camera.status === 'ready';
+  const [mode, setMode] = useState<Mode>('setup');
+  // A fallback camera goes back to the chosen one only between guests (setup).
+  const camera = useCamera(ready, cameraOverride, { canSwitchBack: mode === 'setup' });
+  const cameraReady = camera.isLive;
+  // Mid-session «Reconectar cámara» reopens only the camera of this strip (never the default one).
+  const { restart: restartCamera } = camera;
+  const reconnectSameCamera = useCallback(() => restartCamera({ sameCamera: true }), [restartCamera]);
 
   // Fase 14 — public view (second monitor) + automatic mode.
   const [autoMode, setAutoMode] = useState(false);
@@ -109,7 +122,6 @@ export function SessionScreen({ embedded = false, cameraOverride = null }: Sessi
     });
   }, []);
 
-  const [mode, setMode] = useState<Mode>('setup');
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [countdownSecs, setCountdownSecs] = useState(3);
   const [session, setSession] = useState<SessionStartResult | null>(null);
@@ -149,6 +161,7 @@ export function SessionScreen({ embedded = false, cameraOverride = null }: Sessi
   }, []);
 
   // Broadcast the live session state to the public-display window on every change.
+  const liveCameraId = camera.lastDevice?.deviceId ?? cameraOverride?.deviceId ?? null;
   useEffect(() => {
     const phase: LiveSessionState['phase'] =
       mode === 'setup'
@@ -175,7 +188,9 @@ export function SessionScreen({ embedded = false, cameraOverride = null }: Sessi
       publishStatus: mode === 'review' ? publish.status : 'idle',
       qrInsteadOfPrint,
       printStatus: livePrint.status,
-      cameraDeviceId: cameraOverride?.deviceId ?? null,
+      // The camera really taking the photos (after any fallback), so guests
+      // always frame themselves on the same physical camera (GAP3-03).
+      cameraDeviceId: liveCameraId,
       mirrored: mirror,
       rotation,
       zoom
@@ -194,7 +209,7 @@ export function SessionScreen({ embedded = false, cameraOverride = null }: Sessi
     publish,
     qrInsteadOfPrint,
     livePrint.status,
-    cameraOverride,
+    liveCameraId,
     mirror,
     rotation,
     zoom
@@ -256,6 +271,12 @@ export function SessionScreen({ embedded = false, cameraOverride = null }: Sessi
   }, [publicOpen]);
 
   async function captureOne(active: SessionStartResult, index: number): Promise<boolean> {
+    // Never count down for a camera that is not delivering images (GAP3-02).
+    if (!camera.isLiveNow()) {
+      setCurrentIndex(index);
+      setCaptureError(describeCaptureBlock('not-live'));
+      return false;
+    }
     setCurrentIndex(index);
     setPoseText(active.poses[index] ?? 'Sonrían');
     setCountdown(null);
@@ -291,8 +312,10 @@ export function SessionScreen({ embedded = false, cameraOverride = null }: Sessi
       await delay(220);
       setFlashing(false);
       return true;
-    } catch {
-      setCaptureError({ userMessage: 'No se pudo tomar la foto.', action: 'Reintenta la foto o revisa la cámara.' });
+    } catch (err) {
+      // A dead / muted / frozen camera is refused with its own message; the
+      // operator retries this same photo (retryCurrent) once the camera is back.
+      setCaptureError(describeCaptureFailure(err));
       setFlashing(false);
       return false;
     }
@@ -542,6 +565,7 @@ export function SessionScreen({ embedded = false, cameraOverride = null }: Sessi
   ) : (
     <div ref={wrapRef} style={{ position: 'relative', width: '100%', height: '100%', overflow: 'hidden' }}>
       <video ref={camera.setVideo} className="pb-cam__video" style={rotStyle} autoPlay muted playsInline />
+      <CameraSignalOverlay status={camera.status} />
     </div>
   );
 
@@ -564,7 +588,8 @@ export function SessionScreen({ embedded = false, cameraOverride = null }: Sessi
             action={captureError.action}
             retry={
               <div className="pb-capture__errBtns">
-                <Button size="sm" icon="retry" onClick={() => void retryCurrent()}>
+                {!cameraReady && <ReconnectCameraButton size="sm" onClick={reconnectSameCamera} />}
+                <Button size="sm" icon="retry" disabled={!cameraReady} onClick={() => void retryCurrent()}>
                   Reintentar foto
                 </Button>
                 <Button size="sm" variant="ghost" onClick={cancelCapture}>
@@ -619,6 +644,7 @@ export function SessionScreen({ embedded = false, cameraOverride = null }: Sessi
               <Icon name="warning" size={15} /> {captureError.userMessage} {captureError.action}
             </p>
           )}
+          {!cameraReady && <CameraProblem status={camera.status} error={camera.error} onReconnect={reconnectSameCamera} />}
           {Boolean(activeEvent.webUploadEnabled) && (
             <ReviewWebPanel
               publish={publish}
@@ -658,54 +684,29 @@ export function SessionScreen({ embedded = false, cameraOverride = null }: Sessi
           <div className="pb-session__preview">
             <CameraPreview
               aspect="4 / 3"
-              caption={
-                camera.status === 'ready'
-                  ? camera.isMock
-                    ? 'Cámara simulada lista'
-                    : 'Cámara lista'
-                  : camera.status === 'starting'
-                    ? 'Iniciando cámara…'
-                    : undefined
-              }
+              caption={cameraReady ? (camera.isMock ? 'Cámara simulada lista' : 'Cámara lista') : undefined}
             >
-              {camera.status === 'ready' ? previewNode : undefined}
+              {camera.status === 'idle' ? undefined : previewNode}
             </CameraPreview>
             <div className="pb-session__camStatus">
-              {camera.status === 'ready' && (
-                <StatusBadge tone="success" icon="camera">
-                  {camera.isMock ? 'Simulada' : 'Cámara lista'}
-                </StatusBadge>
-              )}
-              {camera.status === 'starting' && (
-                <StatusBadge tone="active" pulse>
-                  Iniciando…
-                </StatusBadge>
-              )}
-              {camera.status === 'error' && <StatusBadge tone="danger">Cámara con error</StatusBadge>}
-              <Button size="sm" variant="secondary" icon="retry" onClick={rotateCamera}>
-                Girar cámara ({rotation}°)
-              </Button>
-              <Button
-                size="sm"
-                variant={mirror ? 'primary' : 'secondary'}
-                icon="camera"
-                onClick={toggleMirror}
-              >
-                Espejo: {mirror ? 'sí' : 'no'}
-              </Button>
-              <label className="pb-zoomctl">
-                <Icon name="camera" size={14} /> Zoom
-                <input
-                  type="range"
-                  min={1}
-                  max={3}
-                  step={0.1}
-                  value={zoom}
-                  onChange={(e) => applyZoom(Number(e.target.value))}
-                />
-                <span>{zoom.toFixed(1)}×</span>
-              </label>
+              <CameraStatusBadge status={camera.status} isMock={camera.isMock} />
+              <CameraControls
+                rotation={rotation}
+                mirror={mirror}
+                zoom={zoom}
+                onRotate={rotateCamera}
+                onToggleMirror={toggleMirror}
+                onZoom={applyZoom}
+              />
             </div>
+            {!camera.isMock && (
+              <CameraDeviceInfo
+                device={camera.device}
+                preferredLabel={camera.config?.label}
+                isLive={cameraReady}
+                onReconnect={() => restartCamera()}
+              />
+            )}
           </div>
 
           <div className="pb-session__info">
@@ -728,28 +729,16 @@ export function SessionScreen({ embedded = false, cameraOverride = null }: Sessi
               </div>
             </dl>
 
-            {camera.status === 'error' && camera.error ? (
-              <ErrorState
-                compact
-                userMessage={camera.error.userMessage}
-                action={camera.error.action}
-                retry={
-                  <div className="pb-capture__errBtns">
-                    <Button size="sm" variant="secondary" icon="retry" onClick={() => camera.restart()}>
-                      Reintentar
-                    </Button>
-                    <Button size="sm" variant="ghost" icon="settings" onClick={() => navigate('/configuracion')}>
-                      Configurar cámara
-                    </Button>
-                  </div>
-                }
-              />
-            ) : (
-              <PrimaryButton size="lg" icon="session" disabled={!cameraReady || working} onClick={() => void startSession()}>
-                Iniciar sesión
-              </PrimaryButton>
-            )}
-            {captureError && camera.status !== 'error' && (
+            <CameraProblem
+              status={camera.status}
+              error={camera.error}
+              onReconnect={() => restartCamera()}
+              onConfigure={inEventMode ? null : () => navigate('/configuracion')}
+            />
+            <PrimaryButton size="lg" icon="session" disabled={!cameraReady || working} onClick={() => void startSession()}>
+              Iniciar sesión
+            </PrimaryButton>
+            {captureError && cameraReady && (
               <p className="pb-session__err">
                 <Icon name="warning" size={15} /> {captureError.userMessage} {captureError.action}
               </p>

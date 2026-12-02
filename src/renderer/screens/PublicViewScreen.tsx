@@ -13,7 +13,48 @@ import {
 } from '@shared/lib/livePublish';
 import { useSlowUpload } from '@renderer/hooks/useSlowUpload';
 import type { LiveSessionState } from '@shared/types/live';
+import type { CameraStatus } from '@renderer/lib/camera/health';
+import type { CameraErrorInfo } from '@renderer/lib/camera/types';
 import './publicview.css';
+
+interface CameraNoticeProps {
+  status: CameraStatus;
+  error: CameraErrorInfo | null;
+  onRetry: () => void;
+}
+
+/**
+ * Guest-friendly notice while the public camera is not live (GAP4-01 / REN-08):
+ * never a silent black screen. The hook keeps retrying with backoff; the button
+ * forces a fresh attempt and never starts a session (stopPropagation).
+ */
+function PublicCameraNotice({ status, error, onRetry }: CameraNoticeProps) {
+  // 'idle' = config still loading when the window opens: not a failure.
+  const preparing = status === 'idle' || status === 'starting';
+  const busy = preparing || status === 'reconnecting';
+  const title = preparing ? 'Preparando la cámara…' : busy ? 'Reconectando la cámara…' : 'Estamos ajustando la cámara';
+  return (
+    // A guest tapping the notice must not start a session behind it.
+    <div className="pb-public__camnotice" role="status" aria-live="polite" onClick={(e) => e.stopPropagation()}>
+      <Icon name="camera" size={56} />
+      <strong>{title}</strong>
+      <span>{busy ? 'Un momento, por favor.' : 'En un momento volvemos. ¡Gracias por la paciencia!'}</span>
+      {!busy && error && <small className="pb-public__camdetail">{error.userMessage}</small>}
+      {!busy && (
+        <button
+          type="button"
+          className="pb-public__btn pb-public__btn--ghost"
+          onClick={(e) => {
+            e.stopPropagation();
+            onRetry();
+          }}
+        >
+          <Icon name="retry" size={26} /> Reintentar
+        </button>
+      )}
+    </div>
+  );
+}
 
 /**
  * Guest-facing display (Fase 14/15), shown on the second monitor. No admin
@@ -26,10 +67,18 @@ export function PublicViewScreen() {
   const branding = useBranding();
   const { activeEvent } = useEvents();
   const [state, setState] = useState<LiveSessionState | null>(null);
-  // Mirror the operator's photo-session camera. In dual mode that's the device
-  // assigned to the photo panel; otherwise the operator broadcasts null and this
-  // falls back to the global camera config.
-  const camera = useCamera(true, state?.cameraDeviceId ? { deviceId: state.cameraDeviceId } : null);
+  // Mirror the operator's photo-session camera: the operator broadcasts the
+  // device it is REALLY using (after any fallback), so this opens exactly that
+  // one and never another camera. Before the operator is live it broadcasts its
+  // pinned device (dual mode) or null → the global camera config. Both windows
+  // share the physical device (Chromium opens it once for the whole app and fans
+  // the frames out), so this window cannot lock the operator out. Only the
+  // operator saves a re-found device id, never this guest-facing window.
+  const mirroredId = state?.cameraDeviceId ?? null;
+  const camera = useCamera(true, mirroredId ? { deviceId: mirroredId } : null, {
+    persistDeviceFix: false,
+    allowDefaultFallback: !mirroredId
+  });
   const [photoAspects, setPhotoAspects] = useState<number[]>([]);
   // Camera frame aspect (w/h) and screen aspect — used to place the framing
   // guide EXACTLY over the region the photo will keep.
@@ -104,12 +153,18 @@ export function PublicViewScreen() {
     qrOnly &&
     canGuestFinalize(qrOnly, publishStatus, slowUpload ? GUEST_FINALIZE_GRACE_MS : 0);
 
+  const isLive = phase === 'idle' || phase === 'countdown' || phase === 'capturing' || phase === 'flash';
+  // Only over the live stage: review/composing keep their own centered screens.
+  const showCameraNotice = isLive && !camera.isMock && !camera.isLive;
+
   // Tap anywhere starts a session (idle). It NEVER prints and NEVER ends the QR
   // screen — touching the QR to scan it must not reset it (REN-09); "Siguiente"
-  // needs its own button or the button box key.
+  // needs its own button or the button box key. No session starts while guests
+  // cannot see themselves (camera notice up).
+  const canStart = auto && phase === 'idle' && !showCameraNotice;
   const backgroundTap = useCallback(() => {
-    if (auto && phase === 'idle') sendCommand('start');
-  }, [auto, phase, sendCommand]);
+    if (canStart) sendCommand('start');
+  }, [canStart, sendCommand]);
 
   // Button box / touchscreen: Enter or Space = primary action (start, print once
   // in review, or Siguiente in QR mode), P = print. A held key never fires again.
@@ -152,7 +207,6 @@ export function PublicViewScreen() {
     </div>
   );
 
-  const isLive = phase === 'idle' || phase === 'countdown' || phase === 'capturing' || phase === 'flash';
   const showCountdown = phase === 'countdown' && state?.countdown != null && state.countdown > 0;
   const showReady = phase === 'flash';
 
@@ -162,7 +216,7 @@ export function PublicViewScreen() {
   // then map that onto the on-screen frame (shown 'contain') as % of the screen.
   const slotAspect = isLive ? (photoAspects[state?.photoIndex ?? 0] ?? photoAspects[0] ?? null) : null;
   let guideStyle: { width: string; height: string } | null = null;
-  if (slotAspect && !camera.isMock && frameAspect > 0) {
+  if (slotAspect && !camera.isMock && camera.isLive && frameAspect > 0) {
     // Map the slot's kept region onto the on-screen video. Zoom does NOT enter:
     // CSS scale(z) magnifies the shown frame by z while the capture keeps only the
     // central 1/z — the two cancel, so the kept region (as a fraction of the screen)
@@ -208,6 +262,10 @@ export function PublicViewScreen() {
         {/* The final image is NEVER shown publicly — guests see it printed or by
             scanning the QR. The stage always keeps the live camera. */}
         {cameraNode}
+
+        {showCameraNotice && (
+          <PublicCameraNotice status={camera.status} error={camera.error} onRetry={camera.restart} />
+        )}
 
         {/* Imaginary framing guide: no border — just a subtle dim over everything
             outside the exact region the photo will keep. */}
@@ -258,16 +316,18 @@ export function PublicViewScreen() {
       <footer className="pb-public__cta">
         {phase === 'idle' &&
           (auto ? (
-            <button
-              type="button"
-              className="pb-public__btn pb-public__btn--pulse"
-              onClick={(e) => {
-                e.stopPropagation();
-                sendCommand('start');
-              }}
-            >
-              <Icon name="camera" size={30} /> Toca para empezar
-            </button>
+            canStart && (
+              <button
+                type="button"
+                className="pb-public__btn pb-public__btn--pulse"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  sendCommand('start');
+                }}
+              >
+                <Icon name="camera" size={30} /> Toca para empezar
+              </button>
+            )
           ) : (
             <span className="pb-public__hint">¡Prepárate! El operador iniciará la sesión.</span>
           ))}

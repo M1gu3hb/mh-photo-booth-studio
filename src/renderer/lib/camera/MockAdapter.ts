@@ -1,5 +1,9 @@
-import type { CameraAdapter, CaptureResult } from './types';
+import type { CameraAdapter, CameraHealthEvent, CaptureResult } from './types';
 import { canvasToResult } from './types';
+import type { ActiveCameraInfo } from './health';
+
+const MOCK_WIDTH = 1280;
+const MOCK_HEIGHT = 960;
 
 /**
  * Clearly-labelled synthetic camera (HARDWARE.md). Generates a distinct frame
@@ -9,23 +13,42 @@ export class MockAdapter implements CameraAdapter {
   readonly kind = 'mock' as const;
   readonly label = 'Cámara simulada (mock)';
   private frame = 0;
+  private started = false;
 
   async start(): Promise<void> {
     // No device to acquire.
+    this.started = true;
   }
 
   getStream(): MediaStream | null {
     return null;
   }
 
+  getActiveDevice(): ActiveCameraInfo | null {
+    if (!this.started) return null;
+    return {
+      deviceId: null,
+      label: this.label,
+      match: 'default',
+      isFallback: false,
+      width: MOCK_WIDTH,
+      height: MOCK_HEIGHT
+    };
+  }
+
+  onHealthChange(_listener: (event: CameraHealthEvent) => void): () => void {
+    // A synthetic camera never disconnects.
+    return () => undefined;
+  }
+
   stop(): void {
-    // Nothing to release.
+    this.started = false;
   }
 
   async capture(): Promise<CaptureResult> {
     this.frame += 1;
-    const width = 1280;
-    const height = 960;
+    const width = MOCK_WIDTH;
+    const height = MOCK_HEIGHT;
     const canvas = document.createElement('canvas');
     canvas.width = width;
     canvas.height = height;

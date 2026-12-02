@@ -1,4 +1,7 @@
 import type { CameraKind } from '@shared/types/camera';
+import type { ActiveCameraInfo, CameraErrorInfo, CaptureBlockReason } from './health';
+
+export type { CameraErrorInfo };
 
 export interface CaptureResult {
   bytes: ArrayBuffer;
@@ -6,6 +9,9 @@ export interface CaptureResult {
   width: number;
   height: number;
 }
+
+/** Track health signals an adapter reports while streaming (GAP3-02). */
+export type CameraHealthEvent = 'ended' | 'muted' | 'unmuted';
 
 /**
  * Hardware-agnostic camera adapter (renderer side, since webcam capture needs
@@ -16,13 +22,22 @@ export interface CaptureResult {
 export interface CameraAdapter {
   readonly kind: CameraKind;
   readonly label: string;
+  /**
+   * Opens the camera. The first call honours the saved device (id → label →
+   * default); later calls (automatic reconnect) reopen the SAME device only.
+   */
   start(): Promise<void>;
   stop(): void;
   getStream(): MediaStream | null;
+  /** The camera actually streaming (after any fallback), or null when stopped. */
+  getActiveDevice(): ActiveCameraInfo | null;
+  /** Subscribes to track health events; returns the unsubscribe function. */
+  onHealthChange(listener: (event: CameraHealthEvent) => void): () => void;
   /**
    * rotation (0/90/180/270) rotates the saved frame (dual-camera / iVCam);
    * zoom (≥1) crops toward the center; mirror flips it horizontally so the saved
-   * frame matches the (possibly mirrored) live preview.
+   * frame matches the (possibly mirrored) live preview. Throws CameraCaptureError
+   * instead of saving a frame from a disconnected, muted or frozen camera.
    */
   capture(
     source: HTMLVideoElement | null,
@@ -32,35 +47,55 @@ export interface CameraAdapter {
   ): Promise<CaptureResult>;
 }
 
-export interface CameraErrorInfo {
-  userMessage: string;
-  action: string;
+/** A capture refused because the camera is not delivering live frames. */
+export class CameraCaptureError extends Error {
+  readonly reason: CaptureBlockReason;
+  readonly info: CameraErrorInfo;
+
+  constructor(reason: CaptureBlockReason, info: CameraErrorInfo) {
+    super(info.userMessage);
+    this.name = 'CameraCaptureError';
+    this.reason = reason;
+    this.info = info;
+  }
+}
+
+/** Friendly message for any capture failure (specific when the camera refused it). */
+export function describeCaptureFailure(err: unknown): CameraErrorInfo {
+  if (err instanceof CameraCaptureError) return err.info;
+  return { userMessage: 'No se pudo tomar la foto.', action: 'Reintenta la foto o revisa la cámara.' };
 }
 
 /** Translate a getUserMedia failure into a friendly message + action. */
 export function describeCameraError(err: unknown): CameraErrorInfo {
-  const name = err instanceof DOMException ? err.name : '';
-  if (name === 'NotFoundError' || name === 'OverconstrainedError') {
+  const name = err instanceof DOMException || (err instanceof Error && err.name === 'TimeoutError') ? err.name : '';
+  if (name === 'TimeoutError') {
     return {
-      userMessage: 'No se encontró la cámara seleccionada.',
-      action: 'Conecta la cámara o selecciona otra en Configuración.'
+      userMessage: 'La cámara no respondió.',
+      action: 'Revisa que ninguna otra app la use o desconéctala y vuelve a conectarla; se reintenta sola.'
     };
   }
-  if (name === 'NotReadableError') {
+  if (name === 'NotFoundError' || name === 'OverconstrainedError') {
+    return {
+      userMessage: 'No se encontró la cámara.',
+      action: 'Conéctala (la app la detecta sola) o elige otra en Configuración.'
+    };
+  }
+  if (name === 'NotReadableError' || name === 'AbortError') {
     return {
       userMessage: 'La cámara está siendo usada por otro programa.',
-      action: 'Cierra otras apps que usen la cámara y reintenta.'
+      action: 'Cierra otras apps que usen la cámara (Zoom, Cámara de Windows, OBS…); se reintenta sola.'
     };
   }
   if (name === 'NotAllowedError') {
     return {
       userMessage: 'No hay permiso para usar la cámara.',
-      action: 'Concede permiso de cámara y reintenta.'
+      action: 'Concede permiso de cámara en Windows y pulsa «Reconectar cámara».'
     };
   }
   return {
     userMessage: 'No se pudo iniciar la vista previa.',
-    action: 'Selecciona otra cámara o usa la cámara simulada en Configuración.'
+    action: 'Pulsa «Reconectar cámara», elige otra cámara o usa la cámara simulada en Configuración.'
   };
 }
 
