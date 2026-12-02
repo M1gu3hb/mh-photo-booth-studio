@@ -282,6 +282,36 @@ describe('RemoteBridge socket budget', () => {
   });
 });
 
+describe('RemoteBridge pings before pairing (S1)', () => {
+  it('an unpaired socket that sends {type:ping} is dropped without a pong', async () => {
+    const h = await startHarness();
+    const p = phone(h.url);
+    await p.opened();
+    p.send({ type: 'ping' });
+    await within(p.closed, 'closed', 1500);
+    expect(p.received((m) => m.type === 'pong')).toHaveLength(0);
+  });
+
+  it('an unpaired socket that sends a protocol ping is dropped without a pong', async () => {
+    const h = await startHarness();
+    const p = phone(h.url);
+    await p.opened();
+    let pongs = 0;
+    p.ws.on('pong', () => (pongs += 1));
+    p.ws.ping();
+    await within(p.closed, 'closed', 1500);
+    expect(pongs).toBe(0);
+  });
+
+  it('a paired phone stays connected after a protocol ping', async () => {
+    const p = await pairedPhone(await startHarness());
+    p.ws.ping();
+    p.send({ type: 'ping' });
+    await p.take((m) => m.type === 'pong', 'pong');
+    expect(p.ws.readyState).toBe(p.ws.OPEN);
+  });
+});
+
 describe('listenError', () => {
   it('explains a busy port, a port Windows reserved and any other failure in Spanish', () => {
     const busy = listenError(Object.assign(new Error('listen EADDRINUSE'), { code: 'EADDRINUSE' }), 41890);

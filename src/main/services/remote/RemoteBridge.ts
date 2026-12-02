@@ -283,7 +283,10 @@ export class RemoteBridge {
       noServer: true,
       maxPayload: this.limits.maxPayloadBytes,
       clientTracking: true,
-      perMessageDeflate: false
+      perMessageDeflate: false,
+      // Never answer protocol pings: an unpaired socket that sends one is
+      // dropped by ClientHub, and browsers never send them (S1).
+      autoPong: false
     });
     const run: RemoteRun = { http, wss, hub, pin, port, heartbeat: null };
     http.requestTimeout = HTTP_TIMEOUTS.requestMs;

@@ -118,6 +118,11 @@ export class ClientHub {
     ws.on('pong', () => {
       client.alive = true;
     });
+    // A protocol ping before pairing is a flood attempt (browsers never send
+    // one): drop the socket at once instead of reading more (S1).
+    ws.on('ping', () => {
+      if (!client.authed) this.dropUnpaired(client);
+    });
     ws.on('close', () => this.detach(client));
     // Oversized frames (1009), protocol errors, resets: a 'close' always follows.
     ws.on('error', () => undefined);
@@ -201,6 +206,12 @@ export class ClientHub {
         }
         return;
       case 'ping':
+        // The phone page only pings once paired: a ping before the PIN is a
+        // flood that would starve the main process (S1).
+        if (!client.authed) {
+          this.dropUnpaired(client);
+          return;
+        }
         client.invalid = 0;
         this.send(client, { type: 'pong' });
         return;
@@ -307,6 +318,12 @@ export class ClientHub {
       }
     }
     if (client.authed) this.deps.onAuthedChanged();
+  }
+
+  /** terminate(), not close(): stops reading a flood immediately. */
+  private dropUnpaired(client: RemoteClient): void {
+    client.closing = true;
+    client.ws.terminate();
   }
 
   private lockClose(client: RemoteClient, retryAfterSec: number): void {
